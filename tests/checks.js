@@ -1,0 +1,71 @@
+// Checks every game against every data release that is live or coming. Runs in Node (run.mjs) and in a browser (index.html).
+import { prepare, dayKey, releaseFor } from '../web/js/lib.js';
+import { kit } from '../web/js/shirts.js';
+import games from '../web/js/games/index.js';
+import { standings, verdict, gameRank, merge, soFar, streaks } from '../web/js/league/standings.js';
+import { prepareTrivia } from '../web/js/trivia.js';
+import { signings, career, gradeOf } from '../web/js/calibre.js';
+import { pickTeam, SLOTS, grade, rating } from '../web/js/team.js';
+
+export async function check(load, days = 365) {
+  const log = [], need = (ok, msg) => { if (!ok) throw Error(msg); };
+  const index = await load('index.json'), today = dayKey(new Date());
+  need(index.length && index[0].from <= today, 'no data release has started yet');
+  need(new Set(games.map(g => g.id)).size === games.length, 'two games share an id');
+  for (const g of games) for (const k of ['id', 'version', 'name', 'blurb', 'art', 'make', 'check', 'start', 'result', 'share', 'points', 'play']) need(g[k] != null, `${g.id} is missing "${k}"`);
+
+  need(['Free agent', 'Squad player', 'Solid', 'World class', 'Icon', 'Legendary'].join() === [...new Set(Array.from({ length: 101 }, (_, i) => grade(rating(i)).name))].join(), 'the signing grades are out of order');
+  for (const rel of new Set([releaseFor(index, today), ...index.filter(r => r.from > today)])) {
+    const raw = await load(rel.dir + '/players.json'), players = prepare(raw), trivia = prepareTrivia(await load(rel.dir + '/trivia.json'), players);
+    need(new Set(raw.map(p => p.n)).size === raw.length, 'two players share a name');
+    for (const c of new Set(raw.flatMap(p => p.s.map(s => s[0])))) need(kit[c], `${c} has no shirt in shirts.js`);
+    for (const p of raw) for (const s of p.s) need((s[4] || 0) <= Math.max(s[3] || 0, 220) && (s[2] == null || s[2] >= s[1]), `${p.n} has an impossible record`);
+    log.push(`Data ${rel.from}: ${raw.length} players`);
+    const pools = signings(players, trivia), level = n => gradeOf(career(players.find(p => p.n === n), trivia));
+    for (const pos of ['GK', 'DF', 'MF', 'FW']) pools[pos].forEach((l, g) => need(l.length >= 3, `only ${l.length} ${pos} players at grade ${g}`));
+    for (const [n, lo, hi] of [['Thierry Henry', 5, 5], ['Steven Gerrard', 5, 5], ['Petr Čech', 5, 5], ['Eric Cantona', 5, 5], ['Manuel Almunia', 0, 1], ['Nicklas Bendtner', 0, 1], ['Luka Modrić', 2, 2]]) need(level(n) >= lo && level(n) <= hi, `${n} is at grade ${level(n)}`);
+    for (let i = 0; i < 60; i++) for (const score of [0, 25, 45, 65, 80, 100]) {
+      const team = pickTeam('2026-01-' + i, pools, Array(5).fill(score));
+      need(team.every(t => gradeOf(career(t.p, trivia)) === grade(t.rating).level), 'a signing does not match its grade');
+      need(new Set(team.map(t => t.p.n)).size === 5 && team.every((t, j) => t.p.p[0] === SLOTS[j][0]), 'a five-a-side team is wrong');
+    }
+    for (const g of games) {
+      for (let i = 0; i < days; i++) {
+        const d = new Date(); d.setHours(12); d.setDate(d.getDate() + i);
+        const day = dayKey(d), z = g.make(day, players, trivia);
+        try { g.check(z, players, trivia); } catch (e) { throw Error(`${g.name}, ${day}: ${e.message}`); }
+        if (i === 0) need(JSON.stringify(z) === JSON.stringify(g.make(day, players, trivia)), `${g.name} gives different puzzles on the same day`);
+      }
+      log.push(`${g.name}: ${days} days of puzzles fine`);
+    }
+  }
+  log.push(checkTable());
+  return log;
+}
+
+// The daily table's sums, with shared places and a club that has one fan.
+export function checkTable() {
+  const p = (uid, club, total) => ({ uid, club, total, name: uid, games: {} });
+  const list = [p('a', 'Arsenal', 300), p('b', 'Arsenal', 200), p('c', 'Leeds', 300), p('d', 'Neutral', 100)];
+  const same = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw Error(`table: ${what} is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); };
+  const s = standings(list, 'b');
+  same(s.people.map(x => x.place), [1, 1, 3, 4], 'places');
+  same(s.clubs.map(c => [c.club, c.fans, c.average, c.place]), [['Leeds', 1, 300, 1], ['Arsenal', 2, 250, 2]], 'clubs');
+  same([s.me.place, s.beaten, s.others], [3, 1, 200], 'your line');
+  same(verdict(s), 'Arsenal fans have more ball knowledge than everyone else today.', 'verdict');
+  same(verdict(standings(list, 'c')), "You're the only Leeds fan so far, and you have more ball knowledge than everyone else today.", 'verdict for one fan');
+  same([standings([], 'x').me, verdict(standings(list, 'd'))], [null, null], 'nobody and neutral');
+  const day = (uid, club, games) => ({ uid, club, games });
+  const g = [day('a', 'Arsenal', { x: 80 }), day('b', 'Arsenal', { x: 90 }), day('c', 'Leeds', { x: 10 }), day('d', 'Leeds', {})];
+  same(gameRank(g, 'a', 'x'), { others: 2, club: 'Arsenal', fans: 2, place: 2, beaten: 50 }, 'game rank');
+  same([gameRank(g, 'd', 'x'), gameRank([g[0]], 'a', 'x').beaten], [null, null], 'unplayed and alone');
+  const part = [day('a', 'Arsenal', { x: 80, y: 20 }), day('b', 'Arsenal', { x: 90 }), day('c', 'Leeds', { y: 10 }), day('d', 'Leeds', { z: 99 })];
+  same([soFar(part, 'a'), soFar(part, 'd'), soFar(part, 'q')], [{ place: 2, of: 3 }, { place: 1, of: 1 }, null], 'place so far');
+  const saved = { name: 'A', club: 'Leeds', games: { x: 10 }, order: ['x'], total: 10 };
+  same(merge(saved, { name: 'B', club: 'Arsenal', games: { x: 99, y: 5 }, order: ['x', 'y'], total: 104 }), { name: 'A', club: 'Leeds', games: { x: 10, y: 5 }, order: ['x', 'y'], total: 15 }, 'adding a game');
+  same(merge(saved, { games: { x: 99 }, order: ['x'] }), null, 'replaying');
+  same(streaks(['2027-01-01', '2026-12-30', '2026-12-31', '2026-12-31'], '2027-01-02'), { now: 3, best: 3, days: 3 }, 'a streak over new year, before playing today');
+  same(streaks(['2026-03-28', '2026-03-29', '2026-03-30', '2026-04-02'], '2026-04-02'), { now: 1, best: 3, days: 4 }, 'a broken streak');
+  same(streaks([], '2026-04-02'), { now: 0, best: 0, days: 0 }, 'no days');
+  return 'Daily table: streaks, places, game ranks and club averages fine';
+}

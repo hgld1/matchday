@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return request.auth != null ? request.auth.uid : ''; }
+    function signedIn() { return request.auth != null; }
+    function named(d) { return d.name is string && d.name.size() >= 2 && d.name.size() <= 20 && d.club is string && d.club.size() >= 2 && d.club.size() <= 20; }
+
+    // Nickname and club. Only you can see or change your own.
+    match /profiles/{uid} {
+      allow read, delete: if signedIn() && uid == me();
+      allow create, update: if signedIn() && uid == me() && named(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name', 'club']);
+    }
+
+    // One result per person per day. Finished games can be added, but nothing saved can be changed. Anyone logged in can read the table.
+    match /scores/{id} {
+      function s() { return request.resource.data; }
+      // 0 for a game not finished yet, and far too low for anything that isn't a whole number from 0 to 100
+      function part(k) { return !(k in s().games) ? 0 : s().games[k] is int && s().games[k] >= 0 && s().games[k] <= 100 ? s().games[k] : -1000; }
+      function date() { return timestamp.date(int(s().day.split('-')[0]), int(s().day.split('-')[1]), int(s().day.split('-')[2])); }
+      allow read: if signedIn();
+      allow delete: if signedIn() && resource.data.uid == me();
+      function valid() { return signedIn() && s().uid == me() && id == s().day + '_' + me() && named(s())
+        && s().keys().hasOnly(["name", "club", "games", "order", "total", "day", "uid"])
+        && s().day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.time > date() - duration.value(15, 'h') && request.time < date() + duration.value(38, 'h')
+        && s().order is list && s().order.size() == s().games.size() && s().games.keys().hasAll(s().order)
+        // adding a game to the site? add it to this list and to the sum
+        && s().games.keys().hasOnly(["banker", "hat-trick", "higher-lower", "six-degrees", "hidden-gems"])
+        && s().total == part("banker") + part("hat-trick") + part("higher-lower") + part("six-degrees") + part("hidden-gems"); }
+      function onlyAdds() { return s().name == resource.data.name && s().club == resource.data.club
+        && s().games.diff(resource.data.games).affectedKeys() == s().games.diff(resource.data.games).addedKeys(); }
+      allow create: if valid();
+      allow update: if valid() && onlyAdds();
+    }
+  }
+}
