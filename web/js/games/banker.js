@@ -43,7 +43,7 @@ export default {
         <div class="track${win ? ' hit' : ''}" role="img" aria-label="You scored ${score} of a possible ${z.best}. The target was ${z.target}."><i style="width:${pc(score)}%"></i><u style="left:${pc(z.target)}%"></u></div>
         <div class="ends"><span>You scored ${num(score)}, ${Math.floor(pc(score))}% of the maximum</span><span>Best possible ${num(z.best)}</span></div></div>
         <h3>Your banking against the best combination</h3>
-        <div class="rows">${order.map(i => { const p = z.five[i]; return ui.row(main(p), p.n, `${p.G} goals`, `<div class="pair"><div class="num ${g.picks[i] === z.ideal[i] ? 'y' : ''}">×${g.picks[i]}<small>You: ${num(p.G * g.picks[i])}</small></div><div class="num">×${z.ideal[i]}<small>Best: ${num(p.G * z.ideal[i])}</small></div></div>`); }).join('')}</div>${ui.ending()}`);
+        <div class="rows">${order.map(i => { const p = z.five[i]; return ui.row(main(p), p.n, `${p.G} goals`, `<div class="pair"><div class="num ${g.picks[i] === z.ideal[i] ? 'y' : ''}">×${g.picks[i]}<small>You: <span>${num(p.G * g.picks[i])}</span></small></div><div class="num">×${z.ideal[i]}<small>Best: <span>${num(p.G * z.ideal[i])}</span></small></div></div>`); }).join('')}</div>${ui.ending()}`);
       return;
     }
     const p = z.five[n], left = 4 - n;
