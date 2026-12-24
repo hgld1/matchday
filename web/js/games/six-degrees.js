@@ -1,44 +1,58 @@
 import { rng, take, esc } from '../lib.js';
+import { season } from '../facts.js';
 import { chain } from '../pixels.js';
 import { search } from '../search.js';
 
 const MAX = 6, STRIKES = 3, PAR = 3; // links allowed, wrong guesses allowed, links in the shortest route
 const NOW = 9999;
 
-// Two players count as teammates if both were at a club over the same New Year. Years are all the data has, and
-// this avoids linking someone who left in summer with someone who arrived the same summer.
-const shared = (a, b) => {
-  for (const s of a.s) for (const t of b.s) {
-    if (s[0] !== t[0] || !s[3] || !t[3]) continue;
-    const from = Math.max(s[1], t[1]), to = Math.min(s[2] ?? NOW, t[2] ?? NOW);
-    if (to > from) return { club: s[0], from, to };
+/* Two players were teammates if both were at a club in the same Premier League season. A season is known by the year it began.
+   seasonsAt gives the seasons a spell covers: true if certain, false if the records only allow for it. */
+const known = new WeakMap();
+const seasonsAt = s => {
+  if (known.has(s)) return known.get(s);
+  const m = new Map(), [club, from, to, , , , list] = s, last = to ?? new Date().getFullYear();
+  if (list && Array.isArray(list[0])) {
+    for (let y = from; y < last; y++) m.set(y, false); // no games that season: hurt, on the bench or out on loan
+    for (const [y] of list) m.set(y, true);
+  } else {
+    m.set(from - 1, false); if (to != null) m.set(to, false); // only years are known, so they may have arrived or left midway
+    if (list) list.forEach(y => m.set(y, true)); else for (let y = from; y < last; y++) m.set(y, s.length > 3); // three items: a club they only may have played for
   }
+  known.set(s, m);
+  return m;
 };
+// Someone who left in the year the other arrived may have missed them, even in the same season.
+const crossed = (s, t) => (s[2] != null && s[2] <= t[1]) || (t[2] != null && t[2] <= s[1]);
+const meet = (s, t) => { // the seasons two spells share, and whether that's certain
+  if (s[0] !== t[0] || s[3] === 0 || t[3] === 0) return null;
+  const a = seasonsAt(s), b = seasonsAt(t), sure = [], maybe = [], close = crossed(s, t);
+  for (const [y, x] of a) if (b.has(y)) (x && b.get(y) && !close ? sure : maybe).push(y);
+  return sure.length ? { club: s[0], from: Math.min(...sure), to: Math.max(...sure), sure: true } : maybe.length ? { club: s[0], sure: false } : null;
+};
+const link2 = (a, b) => { // the best link between two players: certain, possible or none
+  let best = null;
+  for (const s of [...a.s, ...(a.m || [])]) for (const t of [...b.s, ...(b.m || [])]) { const l = meet(s, t); if (l && (!best || (l.sure && (!best.sure || l.to - l.from > best.to - best.from)))) best = l; }
+  return best;
+};
+const shared = (a, b) => { const l = link2(a, b); return l?.sure ? l : null; };
 const years = (from, to) => `${from} to ${to == null || to === NOW ? 'now' : to}`;
-const spells = p => p.s.filter(s => s[3]).map(s => `${s[0]} (${years(s[1], s[2])})`).join(', ');
+const when = l => l.from === l.to ? season(l.from) : `${l.from} to ${l.to + 1}`;
+const spells = p => p.s.filter(s => s[3]).map(s => `${s[0]} (${s[1] === s[2] ? s[1] : years(s[1], s[2])})`).join(', ');
 
-// Everyone's teammates, worked out once per player list. Players are sorted most famous first.
-const graphs = new WeakMap();
-const graphOf = players => {
-  if (graphs.has(players)) return graphs.get(players);
-  const at = {}, mates = new Map(players.map(p => [p, new Set()]));
-  players.forEach(p => new Set(p.s.map(s => s[0])).forEach(c => (at[c] ??= []).push(p)));
-  for (const list of Object.values(at)) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++)
-    if (shared(list[i], list[j])) { mates.get(list[i]).add(list[j]); mates.get(list[j]).add(list[i]); }
-  graphs.set(players, mates);
-  return mates;
+// Everyone's teammates, worked out when needed. "all" includes the ones the records only allow for.
+const clubLists = new WeakMap(), found = new WeakMap();
+const mates = (players, p) => {
+  if (found.has(p)) return found.get(p);
+  if (!clubLists.has(players)) { const at = {}; players.forEach(q => new Set([...q.s, ...(q.m || [])].map(s => s[0])).forEach(c => (at[c] ??= []).push(q))); clubLists.set(players, at); }
+  const at = clubLists.get(players), sure = new Set(), all = new Set();
+  for (const c of new Set([...p.s, ...(p.m || [])].map(s => s[0]))) for (const q of at[c]) if (q !== p && !sure.has(q)) { const l = link2(p, q); if (l) { all.add(q); if (l.sure) sure.add(q); } }
+  found.set(p, { sure, all });
+  return found.get(p);
 };
-const distance = (mates, a, b) => {
-  let seen = new Set([a]), edge = [a];
-  for (let d = 0; edge.length; d++) {
-    if (edge.includes(b)) return d;
-    const next = [];
-    for (const p of edge) for (const q of mates.get(p)) if (!seen.has(q)) { seen.add(q); next.push(q); }
-    edge = next;
-  }
-  return Infinity;
-};
-const points = g => g.won ? Math.max(10, 100 - 15 * (g.links - PAR) - 10 * g.wrong) : 0;
+// True only if no route shorter than PAR is even possible, so "it takes three" is never wrong.
+const apart = (players, a, b) => { const x = mates(players, a).all, y = mates(players, b).all; if (x.has(b)) return false; for (const p of x) if (y.has(p)) return false; return true; };
+const points = g => g.won ? Math.max(10, Math.min(100, 100 - 15 * (g.links - PAR) - 10 * g.wrong)) : 0;
 
 export default {
   id: 'six-degrees', version: 1, name: 'Six degrees',
@@ -46,22 +60,23 @@ export default {
   art: chain,
 
   make(day, players) {
-    const r = rng(day + 'six1'), mates = graphOf(players), stars = players.slice(0, 220), known = new Set(players.slice(0, 350));
+    const r = rng(day + 'six1'), stars = players.slice(0, 220), top = new Set(players.slice(0, 350));
     for (;;) {
       const a = take(r, stars), b = take(r, stars);
-      if (a === b || mates.get(a).size < 15 || mates.get(b).size < 15 || distance(mates, a, b) !== PAR) continue;
+      if (a === b || mates(players, a).sure.size < 15 || mates(players, b).sure.size < 15 || !apart(players, a, b)) continue;
       // every shortest route that only uses well-known players; there must be a choice of them
       const routes = [];
-      for (const x of mates.get(a)) if (known.has(x)) for (const y of mates.get(x)) if (known.has(y) && mates.get(y).has(b)) routes.push([a, x, y, b]);
+      const ends = [...mates(players, b).sure].filter(p => top.has(p));
+      for (const x of mates(players, a).sure) if (top.has(x)) for (const y of ends) if (shared(x, y)) routes.push([a, x, y, b]);
       if (routes.length < 8) continue;
       const rank = p => players.indexOf(p);
       return { a, b, best: routes.sort((p, q) => rank(p[1]) + rank(p[2]) - rank(q[1]) - rank(q[2]))[0], routes: routes.length };
     }
   },
-  check(z) {
+  check(z, players) {
     if (z.best.length !== PAR + 1 || z.best[0] !== z.a || z.best.at(-1) !== z.b) throw Error('the example route is wrong');
     if (z.best.some((p, i) => i && !shared(z.best[i - 1], p))) throw Error('the example route has players who never met');
-    if (shared(z.a, z.b)) throw Error('the two players were teammates');
+    if (!apart(players, z.a, z.b)) throw Error('there may be a shorter route');
   },
 
   start: () => ({ path: [], wrong: 0 }),
@@ -72,11 +87,11 @@ export default {
   play({ puzzle: z, state: g, players, ui }) {
     const path = [z.a, ...g.path.map(n => players.find(p => p.n === n)).filter(Boolean)], end = path.at(-1);
     const stats = [['Links', `${g.won ? g.links : path.length - 1}/${MAX}`], ['Misses', `${g.wrong}/${STRIKES}`]];
-    const link = (p, q) => { const s = shared(p, q); return `<li class="link">${ui.shirt(s.club)}<span><b>${esc(s.club)}</b> ${years(s.from, s.to)}</span></li>`; };
+    const link = (p, q) => { const s = shared(p, q); return `<li class="link">${ui.shirt(s.club)}<span><b>${esc(s.club)}</b> ${when(s)}</span></li>`; };
     const node = (p, cls = '', sub = '') => `<li class="node ${cls}"><h3>${esc(p.n)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}</li>`;
     const route = l => `<ol class="route">${l.map((p, i) => (i ? link(l[i - 1], p) : '') + node(p, !i ? 'from' : p === z.b ? 'to' : '')).join('')}</ol>`;
     if (g.end) {
-      const full = g.won ? [...path, z.b] : path, best = g.won && g.links === PAR;
+      const full = g.won ? [...path, z.b] : path, best = g.won && g.links <= PAR;
       ui.screen(stats, `<h2 class="result">${g.won ? (best ? 'Shortest route' : `Linked in ${g.links}`) : 'Not linked'}</h2>
         <p>${g.won ? `${esc(z.a.n)} to ${esc(z.b.n)}${best ? `. Nobody can do it in fewer than ${PAR}.` : `. The shortest route takes ${PAR}.`}` : `${esc(z.a.n)} and ${esc(z.b.n)} can be linked in ${PAR}.`} ${points(g)} points.</p>
         ${full.length > 1 ? `<h3>Your route</h3>${route(full)}` : ''}
@@ -84,7 +99,7 @@ export default {
       return;
     }
     const left = MAX - path.length; // links still available after the next one
-    ui.screen(stats, `<p class="rule">Get from ${esc(z.a.n)} to ${esc(z.b.n)}. Each player you name must have been a teammate of the one before, at a Premier League club. It can be done in ${PAR} links.</p>
+    ui.screen(stats, `<p class="rule">Get from ${esc(z.a.n)} to ${esc(z.b.n)}. Each player you name must have been at the same club as the one before, in the same Premier League season. The shortest route is ${PAR} links.</p>
       <ol class="route">${path.map((p, i) => (i ? link(path[i - 1], p) : '') + node(p, (i ? '' : 'from') + (i === path.length - 1 ? ' here' : ''), i === path.length - 1 ? spells(p) : '')).join('')}
         <li class="gap">${left ? `Up to ${left} more player${left > 1 ? 's' : ''} in between` : 'No links left. Undo a step to try another way.'}</li>${node(z.b, 'to', spells(z.b))}</ol>
       ${left ? `<div class="find"><label for="guess">Who played with ${esc(end.n)}?</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div>` : ''}
@@ -99,8 +114,10 @@ export default {
     };
     if (left) search(ui, players, p => {
       if (p === z.b || path.includes(p)) { g.say = p === z.b ? `${p.n} is where you're heading. Name someone in between.` : `${p.n} is already in your route.`; return again(); }
-      if (!shared(end, p)) {
-        g.wrong++; g.say = `${p.n} and ${end.n} weren't at the same club over a New Year, so that's a miss.`;
+      const l = link2(end, p);
+      if (l && !l.sure) { g.say = `Our records can't settle whether ${p.n} and ${end.n} were at ${l.club} together, so that's not a miss. Try another.`; return again(); }
+      if (!l) {
+        g.wrong++; g.say = `${p.n} and ${end.n} weren't at the same club in the same season, so that's a miss.`;
         if (g.wrong >= STRIKES) return finish(false);
         again(); ui.$('.find').classList.add('missed'); ui.$('.bug div:last-child').classList.add('missed');
         return;

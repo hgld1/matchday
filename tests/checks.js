@@ -5,7 +5,7 @@ import games from '../web/js/games/index.js';
 import { standings, verdict, gameRank, merge, soFar, streaks } from '../web/js/league/standings.js';
 import { newCode, readCode, friendTable } from '../web/js/league/friends.js';
 import { prepareTrivia } from '../web/js/trivia.js';
-import { signings, career, gradeOf } from '../web/js/calibre.js';
+import { signings, gradeOf } from '../web/js/calibre.js';
 import { pickTeam, SLOTS, grade, rating } from '../web/js/team.js';
 
 export async function check(load, days = 365) {
@@ -22,12 +22,20 @@ export async function check(load, days = 365) {
     for (const c of new Set(raw.flatMap(p => p.s.map(s => s[0])))) need(kit[c], `${c} has no shirt in shirts.js`);
     for (const p of raw) for (const s of p.s) need((s[4] || 0) <= Math.max(s[3] || 0, 220) && (s[2] == null || s[2] >= s[1]), `${p.n} has an impossible record`);
     log.push(`Data ${rel.from}: ${raw.length} players`);
-    const pools = signings(players, trivia), level = n => gradeOf(career(players.find(p => p.n === n), trivia));
+    const who = n => players.find(p => p.n === n) || need(false, `${n} is missing`), pools = signings(players), level = n => gradeOf(who(n));
+    need(raw.every(p => p.r >= 0 && p.r <= 5 && p.w), 'someone has no grade');
     for (const pos of ['GK', 'DF', 'MF', 'FW']) pools[pos].forEach((l, g) => need(l.length >= 3, `only ${l.length} ${pos} players at grade ${g}`));
-    for (const [n, lo, hi] of [['Thierry Henry', 5, 5], ['Steven Gerrard', 5, 5], ['Petr Čech', 5, 5], ['Eric Cantona', 5, 5], ['Manuel Almunia', 0, 1], ['Nicklas Bendtner', 0, 1], ['Luka Modrić', 2, 2]]) need(level(n) >= lo && level(n) <= hi, `${n} is at grade ${level(n)}`);
+    for (const [n, lo, hi] of [['Thierry Henry', 5, 5], ['Steven Gerrard', 5, 5], ['Petr Čech', 5, 5], ['Eric Cantona', 5, 5], ['Manuel Almunia', 0, 1], ['Nicklas Bendtner', 0, 2], ['Luka Modrić', 4, 5], ['Sandro Tonali', 2, 4], ['Michael Olise', 3, 5]]) need(level(n) >= lo && level(n) <= hi, `${n} is at grade ${level(n)}`);
+    if (raw[0].s[0].length > 6) { // short loans and other clubs that were once missing: these are matters of record
+      const at = (n, club, y) => who(n).s.some(s => s[0] === club && s[6].some(x => (x[0] ?? x) === y));
+      for (const [n, club, y] of [['James Beattie', 'Blackpool', 2010], ['James Beattie', 'Stoke', 2009], ['Hermann Hreiðarsson', 'Crystal Palace', 1997], ['Hermann Hreiðarsson', 'Wimbledon', 1999], ['Hermann Hreiðarsson', 'Ipswich', 2000], ['Hermann Hreiðarsson', 'Charlton', 2003], ['Hermann Hreiðarsson', 'Portsmouth', 2007], ['Andy Cole', 'Newcastle', 1994], ['Andy Cole', 'Man United', 1994], ['Robbie Keane', 'West Ham', 2010], ['Daniel Sturridge', 'Bolton', 2010], ['Jack Wilshere', 'Bolton', 2009]]) need(at(n, club, y), `${n} should be at ${club} in ${y}`);
+      // thin evidence must never be stated as fact: Coid was at Blackpool but not known to have played that season, Krul's time at Luton is unsettled
+      need(!raw.some(p => p.n === 'Danny Coid') && !who('Tim Krul').s.some(s => s[0] === 'Luton'), 'a club is claimed without proof');
+      need(raw.every(p => p.s.length && p.s.every(s => typeof s[1] === 'number' && s[6].every(x => typeof (x[0] ?? x) === 'number'))), 'a year is missing or is not a number');
+    }
     for (let i = 0; i < 60; i++) for (const score of [0, 25, 45, 65, 80, 100]) {
       const team = pickTeam('2026-01-' + i, pools, Array(5).fill(score));
-      need(team.every(t => gradeOf(career(t.p, trivia)) === grade(t.rating).level), 'a signing does not match its grade');
+      need(team.every(t => gradeOf(t.p) === grade(t.rating).level), 'a signing does not match its grade');
       need(new Set(team.map(t => t.p.n)).size === 5 && team.every((t, j) => t.p.p[0] === SLOTS[j][0]), 'a five-a-side team is wrong');
     }
     for (const g of games) {

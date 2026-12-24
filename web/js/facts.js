@@ -19,7 +19,7 @@ const total = (list, col) => sum(list.map(s => s[col] || 0));
 export const atClub = (p, c) => { const l = at(p, c); return `At ${c} ${years(l)}${known(l) ? `, with ${count(total(l, 3), 'Premier League game')}` : ''}.`; };
 export const atClubs = (p, list) => and([...list].sort((a, b) => at(p, a)[0][1] - at(p, b)[0][1]).map(c => `${c} ${years(at(p, c))}`)) + '.';
 export const career = p => `Played for ${and(uniq(p.s.filter(s => s[3]).map(s => s[0])))}.`;
-export const record = (p, c) => { const l = at(p, c); return known(l) ? `${count(total(l, 4), 'goal')} in ${count(total(l, 3), 'game')}, ${years(l)}.` : `At ${c} ${years(l)}.`; };
+export const record = (p, c) => { const l = at(p, c); return known(l) ? `${total(l, 4) ? `${count(total(l, 4), 'goal')} in ` : ''}${count(total(l, 3), 'game')}, ${years(l)}.` : `At ${c} ${years(l)}.`; };
 export const goalsBy = p => {
   const l = p.s.filter(s => s[5]), n = p.G ?? total(l, 4), clubs = uniq(l.map(s => s[0])), of = c => total(at(p, c).filter(s => s[5]), 4);
   const top = clubs.sort((a, b) => of(b) - of(a))[0];

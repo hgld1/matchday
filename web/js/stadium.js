@@ -4,7 +4,7 @@ import { pixels } from './pixels.js';
 
 const W = 160, H = 72, CROWD = 14, BOARDS = 34, GRASS = 38;
 const colours = { a: '#070b22', b: '#0c1438', c: '#131f55', s: '#9fb6ff', L: '#ffffff', l: '#2a3566', p: '#1b2550', m: '#0e1740',
-  1: '#2c56b8', 2: '#4a7de0', 3: '#e8ecff', 4: '#e4263a', 5: '#ffd21f', 6: '#1c3a86', R: '#e4263a', W: '#f4f6ff', B: '#2f6bff', g: '#1c8a48', G: '#23a057', w: '#dff5e6' };
+  1: '#2c56b8', 2: '#4a7de0', 3: '#e8ecff', 4: '#e4263a', 5: '#ffd21f', 6: '#1c3a86', R: '#e4263a', W: '#131f55', B: '#2f6bff', g: '#1c8a48', G: '#23a057', w: '#dff5e6' };
 
 export function stadium() {
   const r = rng('crowd'), people = Array.from({ length: 80 * 10 }, () => take(r, ['1', '1', '2', '6', '6', '6', 'm', 'm', '3', '4', '5'])), stars = new Set(Array.from({ length: 26 }, () => Math.floor(r() * W) + ':' + Math.floor(r() * 12)));

@@ -1,9 +1,8 @@
 # Wikipedia lists -> tools/raw/trivia.json. "titles" prints the articles whose page views are needed, "build" writes the file.
-use strict; use warnings; use utf8; use JSON::PP; use Unicode::Normalize;
+use strict; use warnings; use utf8; use JSON::PP; use Unicode::Normalize; use lib 'tools'; use Wiki;
 binmode STDOUT,':utf8'; binmode STDERR,':utf8';
 sub slurp { open my $f,'<:raw',$_[0] or die "$_[0]: $!"; local $/; decode_json(<$f>) }
 sub text { my $t=slurp("tools/raw/trivia/$_[0].json")->{parse}{wikitext}; $t=~s/<ref[^>]*\/>//g; $t=~s/<ref.*?<\/ref>//gs; $t=~s/&nbsp;/ /g; $t }
-open my $bf,'<:utf8','tools/build.pl' or die; my ($map)=join('',<$bf>)=~/^my %short=(\(.*?\));/ms or die "no club names in build.pl"; my %short=eval $map; die $@ if $@;
 sub club { my $n=shift; $n=~s/\s*A?\.?F\.?C\.?$//i; $short{$n}//$n }
 sub fold { my $s=NFD(lc shift); $s=~s/\p{Mn}//g; $s=~s/ø/o/g; $s=~s/ł/l/g; $s }
 # {{sortname|First|Last|article|sort key|dab=...}} -> name, article

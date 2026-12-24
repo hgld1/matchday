@@ -1,4 +1,4 @@
-import { rng, take, sum, esc, appsFor } from '../lib.js';
+import { rng, take, sum, esc, appsFor, maybeAt } from '../lib.js';
 import { hat, shots } from '../pixels.js';
 import { search } from '../search.js';
 
@@ -63,14 +63,14 @@ export default {
         <p class="soft">${sum(a.m) === 3 && q.all.length === 1 ? 'The only player who matches all three.' : 'These players match all three:'}</p>
         <div class="rows">${q.all.slice(0, 4).map(p => ui.row(q.club, p.n, `${appsFor(p, q.club)} league games for ${q.club}`, '<div></div>')).join('')}</div>${q.all.length > 4 ? `<p class="soft">And ${q.all.length - 4} more.</p>` : ''}
         <button id="on">${i < 4 ? 'Next clues' : 'See your score'}</button>`
-      : `<div class="find"><label for="guess">Your player</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div>
+      : `<div class="find"><label for="guess">Your player</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div><p id="say" role="status" class="soft"></p>
         <div class="acts"><button id="ok" disabled>Submit answer</button><button class="alt" id="pass">Pass</button></div>`}`);
     if (a) {
       ui.$('#on').onclick = () => { g.seen++; if (g.seen === 5) { g.end = 1; g.pts = pts; } ui.save(); ui.redraw(); ui.top(); ui.$('#guess')?.focus(); };
       return;
     }
     const send = p => { g.got.push(p ? { n: p.n, m: marks(p, q) } : { n: '', m: [0, 0, 0] }); ui.save(); ui.redraw(); ui.$('.tower').classList.add('new'); ui.$('.clue').classList.add('timed'); if (p && sum(marks(p, q)) === 3) ui.after(1900, ui.confetti); };
-    search(ui, players, send);
+    search(ui, players, p => maybeAt(p, q.club) ? ui.unsure(`${p.n} played for ${q.club} in the Premier League`) : send(p));
     ui.$('#pass').onclick = () => send(null);
   },
 };

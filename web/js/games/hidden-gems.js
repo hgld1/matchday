@@ -1,4 +1,4 @@
-import { rng, sum, num, esc } from '../lib.js';
+import { rng, sum, num, esc, fold } from '../lib.js';
 import { gem, goal } from '../pixels.js';
 import { search } from '../search.js';
 import { ROUNDS, question, clubOf } from '../trivia.js';
@@ -17,6 +17,23 @@ export const tier = (a, best) => !a.ok ? 'skied' : a.fans <= Math.max(10, best) 
 const bestOf = q => q.answers.find(b => b.sure);
 const total = g => sum(g.got.map(a => a.fans));
 
+// Every answer to a question, best first, folded away until it's opened. Typing in the box narrows the list.
+const everything = (q, j, mine) => `<details class="all" data-q="${j}"${mine ? ` data-mine="${esc(mine)}"` : ''}><summary>See all ${q.answers.length} answers</summary></details>`;
+function openLists(ui, z) {
+  ui.$$('.all').forEach(box => box.ontoggle = () => {
+    if (!box.open || box.children.length > 1) return;
+    const q = z[box.dataset.q], best = bestOf(q).fans, list = q.answers.map(a => ({ a, f: fold(a.n), k: a.sure ? tier({ ok: 1, fans: a.fans }, best) : 'tapin' }));
+    box.insertAdjacentHTML('beforeend', `<input type="search" aria-label="Search the answers" placeholder="Search the answers" autocomplete="off" spellcheck="false"><ol tabindex="0" aria-label="All answers, best first"></ol>`);
+    const inp = box.querySelector('input'), ol = box.querySelector('ol');
+    const draw = () => {
+      const t = fold(inp.value).trim(), hits = list.filter(x => !t || x.f.startsWith(t) || x.f.includes(' ' + t));
+      ol.innerHTML = hits.map(({ a, k }) => `<li class="${k}${a.n === box.dataset.mine ? ' mine' : ''}"><b>${num(a.fans)}</b><span>${esc(a.n)}<small>${esc(a.fact())}</small></span></li>`).join('') || `<li class="none">No answer matches "${esc(inp.value)}".</li>`;
+      ol.scrollTop = 0;
+    };
+    inp.oninput = draw; draw();
+  });
+}
+
 export default {
   id: 'hidden-gems', version: 1, name: 'Hidden gems',
   blurb: 'Find right answers nobody else would think of.',
@@ -33,6 +50,7 @@ export default {
       if (new Set(names).size !== names.length) throw Error(`repeated answer: ${q.ask}`);
       const missing = names.find(n => !trivia.pools[q.kind].some(p => p.n === n));
       if (missing) throw Error(`${missing} can't be typed: ${q.ask}`);
+      if (q.maybe.some(n => names.includes(n))) throw Error(`an answer is both right and unsettled: ${q.ask}`);
       const odd = q.answers.find(a => !/^[A-Z\d].*\.$/.test(a.fact()) || /undefined|null|NaN|Infinity|  /.test(a.fact()));
       if (odd) throw Error(`bad fact for ${odd.n}: ${odd.fact()}`);
       if (q.answers.some(a => !(a.fans >= 0 && a.fans < OUT))) throw Error(`bad fan count: ${q.ask}`);
@@ -53,8 +71,9 @@ export default {
       ui.screen([['Points', num(g.total)]], `<h2 class="result">${num(g.total)} points</h2><p>The lowest score wins. A perfect round is 0 and the worst is ${num(OUT * z.length)}.</p>
         <div class="rows reveal">${z.map((o, j) => {
           const x = g.got[j], best = bestOf(o), k = tier(x, best.fans);
-          return `<div class="row"><b class="mark ${x.ok ? 'y' : 'n'}">${x.ok ? '✓' : '✗'}</b><div><h3>${esc(x.n || 'Passed')} <span class="tag ${k}">${TIERS[k][0]}</span></h3><p>${esc(o.ask)}</p><p>${x.n === best.n ? 'You found the best answer.' : `Best answer: ${esc(best.n)} (${best.fans}).`} ${esc(best.fact())}</p></div><div class="num ${x.ok ? '' : 'n'}">${num(x.fans)}</div></div>`;
+          return `<div class="row"><b class="mark ${x.ok ? 'y' : 'n'}">${x.ok ? '✓' : '✗'}</b><div><h3>${esc(x.n || 'Passed')} <span class="tag ${k}">${TIERS[k][0]}</span></h3><p>${esc(o.ask)}</p><p>${x.n === best.n ? 'You found the best answer.' : `Best answer: ${esc(best.n)} (${best.fans}).`} ${esc(best.fact())}</p></div><div class="num ${x.ok ? '' : 'n'}">${num(x.fans)}</div></div>${everything(o, j, x.n)}`;
         }).join('')}</div>${ui.ending()}`);
+      openLists(ui, z);
       return;
     }
     if (a) {
@@ -64,7 +83,9 @@ export default {
         <p>${a.ok && a.fans <= bestOf(q).fans ? "There wasn't a better answer." : TIERS[k][2]}${hit ? ` ${esc(hit.fact())}` : ''}</p></div>
         <h3>The best answers</h3><div class="rows reveal">${low.map(x => row(q, x)).join('')}</div>
         ${high.length ? `<h3>The obvious ones</h3><div class="rows">${high.map(x => row(q, x)).join('')}</div>` : ''}
+        ${everything(q, i, a.n)}
         <button id="on">${i < z.length - 1 ? 'Next question' : 'See your score'}</button>`);
+      openLists(ui, z);
       ui.$('#on').onclick = () => { g.seen++; if (g.seen === z.length) { g.end = 1; g.total = total(g); } ui.save(); ui.redraw(); ui.top(); ui.$('#guess')?.focus({ preventScroll: true }); };
       return;
     }
@@ -72,6 +93,7 @@ export default {
       <h2 class="ask">${esc(q.ask)}</h2>
       <div class="find"><label for="guess">Your ${NOUN[q.kind]}</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div>
       <div class="acts"><button id="ok" disabled>Submit answer</button><button class="alt" id="pass">Pass</button></div>
+      <p id="say" role="status" class="soft"></p>
       <p class="soft">Fan numbers are estimates based on how well known each answer is, not a real survey.</p>`);
     const send = p => {
       const hit = p && q.answers.find(x => x.n === p.n), fans = hit ? hit.fans : OUT;
@@ -85,7 +107,7 @@ export default {
         if (a.tier === 'worldie') ui.after(1100, ui.confetti);
       }
     };
-    search(ui, trivia.pools[q.kind], send);
+    search(ui, trivia.pools[q.kind], p => q.maybe.includes(p.n) ? ui.unsure(`${p.n} is a right answer`) : send(p));
     ui.$('#pass').onclick = () => send(null);
   },
 };

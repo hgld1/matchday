@@ -28,7 +28,8 @@ Edit, then commit and push in GitHub Desktop. If the tests fail, the live site s
 | The fact shown beside each trivia answer | `web/js/facts.js` |
 | Worldie, Top bins, Tidy finish, Tap-in, Skied it | top of `web/js/games/hidden-gems.js` |
 | Banker's target, as a share of the best possible total | `SHARE` at the top of `web/js/games/banker.js` |
-| Which grade each player belongs in, from their honours and career | `web/js/calibre.js` |
+| How good each player is, from Free agent to Legendary, and the reason shown | `tools/rate.pl` (the grade lines are `@CUT`), then release the data again |
+| Which players can be signed | `web/js/calibre.js` |
 | Five-a-side signings, ratings and grade names (Free agent to Legendary) | `web/js/team.js` |
 | The stadium, symbols and pixel shirts | `web/js/stadium.js`, `web/js/pixels.js` |
 | Club shirts | `web/js/shirts.js` (the last line switches between pixel and smooth shirts) |
@@ -46,6 +47,16 @@ Off until you connect a free Firebase project. Follow `docs/log-in.md`.
 ## Player data
 
 **Refresh player data** runs every Tuesday. It rebuilds stats, trivia lists and page views from Wikipedia and Wikidata, checks them against records that can't change (Shearer's 260 goals, for example), and releases them two days ahead so no puzzle changes midway through a day. You can also start it from the Actions tab.
+
+A club only counts if the player appeared for it in a season it spent in the Premier League:
+
+1. The season-by-season table in the player's article settles most cases exactly, including short loans.
+2. Without a table, the years in the fact box are used, and Wikidata's dates settle spells that touch a season's edge.
+3. If neither settles it, the club is kept as a "maybe". Naming a maybe costs a player nothing: the game says so and asks for another answer.
+
+Players come from Wikipedia's list of everyone who has played in the league, plus the current squads. If someone is missing, add their article title to `tools/extra_titles.txt`. If a club is wrong or missing, settle it in `tools/settled.tsv` with the source, and it stays settled through every refresh. `tools/raw/doubts.txt` lists records that disagree with each other, and `tools/release.sh` refuses data that gets known records wrong.
+
+To check a screen for text that's hard to read or lying over a shirt, use `tests/look.js`.
 
 Never add data or images from premierleague.com or a photo agency. See `docs/permissions.md`.
 

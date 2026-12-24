@@ -24,11 +24,16 @@ export const dayKey = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(
 export const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/đ|ð/g, 'd').replace(/ı/g, 'i').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/['’.-]/g, ' ');
 
-/* Players. Each is {n name, c country, p positions, k fame, A career PL apps, G career PL goals (missing if unsure), s spells}.
-   Each spell is [club, from, to (null = now), apps, goals, 1 if every game was in the Premier League]. */
+/* Players. Each is {n name, c country, p positions, k fame, A career PL apps, G career PL goals (missing if unsure), s spells,
+   m clubs they may have played for in the Premier League, r grade 0 to 5 and w the reason for it (see tools/rate.pl)}.
+   Each spell is [club, from, to (null = now), apps, goals, 1 if those are exactly the Premier League games, seasons].
+   Seasons are [start year, apps, goals] when the season-by-season record is known, or just start years when it isn't. */
 export const apps = p => sum(p.s.map(s => s[3] || 0));
 export const main = p => p.s.reduce((a, b) => (b[3] || 0) > (a[3] || 0) ? b : a)[0];
 export const clubs = p => [...new Set(p.s.map(s => s[0]))].join(', ');
+// Is it certain they played for the club in the Premier League, or might some or all of those games have been in a lower division?
+export const sureOf = (p, club) => p.s.some(s => s[0] === club && s[3] && (s[5] || Array.isArray(s[6]?.[0]) || (s[3] >= 20 && (s[6]?.length || 0) * 2 >= (s[2] ?? 2100) - s[1])));
+export const maybeAt = (p, club) => !!p.m?.some(s => s[0] === club) && !appsFor(p, club);
 export const appsFor = (p, club) => sum(p.s.filter(s => s[0] === club).map(s => s[3] || 0));
 
 // Adds search text and sorts most famous first. Games pick from the top of this list.

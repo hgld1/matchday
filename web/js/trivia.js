@@ -1,5 +1,5 @@
 // Trivia questions for Hidden gems, with an estimate of how many of 1,000 Premier League fans would name each answer.
-import { take, sum, fold, apps, appsFor, main } from './lib.js';
+import { take, sum, fold, apps, appsFor, main, sureOf, maybeAt } from './lib.js';
 import { kit } from './shirts.js';
 import * as say from './facts.js';
 
@@ -34,16 +34,20 @@ const PL = 'Premier League';
 const permanent = m => m.s.filter(s => !s[3]);
 const nats = (list, min) => { const c = {}; for (const x of list) if (x.c) c[x.c] = (c[x.c] || 0) + 1; return Object.keys(c).filter(n => c[n] >= min).sort(); };
 
-// Each maker returns [question, kind of answer, answers] or nothing if it doesn't work out today.
+// Each maker returns [question, kind of answer, answers, maybes] or nothing if it doesn't work out today. Maybes are names the
+// records can't settle. Naming one costs nothing: the player is asked for another.
 // fact(x) writes the line shown beside an answer. It only runs when that answer is on screen.
-const player = (t, ask, list, fact, x = () => 1, sure = () => true) => [ask, 'player', list.map(p => ({ n: p.n, fact: () => fact(p), x: t.fame.get(p) * x(p), sure: sure(p) }))];
+const player = (t, ask, list, fact, x = () => 1, sure = () => true, maybe = []) => [ask, 'player', list.map(p => ({ n: p.n, fact: () => fact(p), x: t.fame.get(p) * x(p), sure: sure(p) })), maybe.map(p => p.n)];
 const manager = (ask, list, fact, x = () => 1) => [ask, 'manager', list.map(m => ({ n: m.n, fact: () => fact(m), x: Math.pow(m.v + 300, .7) * x(m) }))];
 const club = (ask, list, fact) => [ask, 'club', list.map(c => ({ n: c.n, fact: () => fact(c), x: Math.pow(c.v, .8) * (c.now ? 1.4 : 1) }))];
 const winners = (t, players, key, ask) => player(t, ask, Object.keys(t.lists[key]).map(n => players.find(p => p.n === n)).filter(Boolean), p => say.award(t.lists[key][p.n]));
 
 const from = nat => (/^(Netherlands|Republic|Czech Republic|United|Democratic|Gambia)/.test(nat) ? 'the ' : '') + nat;
 const goals = (p, sure) => p.G ?? sum(p.s.filter(s => !sure || s[5]).map(s => s[4] || 0)); // sure: only what is certainly in the Premier League
-const clubCount = (p, sure) => new Set(p.s.filter(s => s[3] && (!sure || s[5])).map(s => s[0])).size;
+const clubCount = (p, sure) => new Set(p.s.filter(s => s[3] && (!sure || sureOf(p, s[0]))).map(s => s[0])).size;
+// Data from before 25 December 2026 has no seasons to go by, so its clubs are taken as given.
+const proven = (p, club) => p.s[0].length < 7 || sureOf(p, club);
+const mostClubs = p => new Set([...p.s, ...(p.m || [])].map(s => s[0])).size;
 const spellsAt = (p, c) => p.s.filter(s => s[0] === c);
 // "20 or more goals for Leeds". A total is certain if every game at the club was in the Premier League.
 const forClub = (t, ps, c, min, col, what) => {
@@ -64,21 +68,22 @@ export const ROUNDS = [
     fixed: [
       (r, t, ps) => player(t, `Name a player with 100 or more ${PL} goals.`, ps.filter(p => p.G >= 100), say.goalsBy, p => p.G),
       (r, t, ps) => winners(t, ps, 'boot', `Name a winner of the ${PL} Golden Boot, for the season's top scorer.`),
-      (r, t, ps) => player(t, `Name a player who has played for five or more ${PL} clubs.`, ps.filter(p => clubCount(p) >= 5), say.career, p => clubCount(p), p => clubCount(p, true) >= 5),
+      (r, t, ps) => player(t, `Name a player who has played for five or more ${PL} clubs.`, ps.filter(p => clubCount(p) >= 5), say.career, p => clubCount(p), p => clubCount(p, true) >= 5, ps.filter(p => clubCount(p) < 5 && mostClubs(p) >= 5)),
       (r, t, ps) => winners(t, ps, 'glove', `Name a winner of the ${PL} Golden Glove, for the most clean sheets.`),
       (r, t, ps) => winners(t, ps, 'season', `Name a winner of the ${PL} Player of the Season award.`),
     ],
   },
   { // squads
     open: [
-      (r, t, ps) => { const nat = take(r, nats(ps, 20)), c = take(r, t.clubs).n; return player(t, `Name a player from ${from(nat)} who played for ${c}.`, ps.filter(p => p.c === nat && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c))); },
-      (r, t, ps) => { const c = take(r, t.clubs).n; return player(t, `Name a goalkeeper who played for ${c}.`, ps.filter(p => p.p[0] === 'GK' && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c))); },
+      (r, t, ps) => { const nat = take(r, nats(ps, 20)), c = take(r, t.clubs).n; return player(t, `Name a player from ${from(nat)} who played for ${c}.`, ps.filter(p => p.c === nat && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.c === nat && maybeAt(p, c))); },
+      (r, t, ps) => { const c = take(r, t.clubs).n; return player(t, `Name a goalkeeper who played for ${c}.`, ps.filter(p => p.p[0] === 'GK' && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.p[0] === 'GK' && maybeAt(p, c))); },
     ],
   },
   { // two clubs
     open: [(r, t, ps) => {
       const a = take(r, t.clubs).n, b = take(r, t.clubs).n;
-      return a !== b && player(t, `Name a player who played for both ${a} and ${b}.`, ps.filter(p => appsFor(p, a) && appsFor(p, b)), p => say.atClubs(p, [a, b]), p => closeness(Math.min(appsFor(p, a), appsFor(p, b))));
+      return a !== b && player(t, `Name a player who played for both ${a} and ${b}.`, ps.filter(p => appsFor(p, a) && appsFor(p, b)), p => say.atClubs(p, [a, b]), p => closeness(Math.min(appsFor(p, a), appsFor(p, b))), p => proven(p, a) && proven(p, b),
+        ps.filter(p => (maybeAt(p, a) && (maybeAt(p, b) || appsFor(p, b))) || (maybeAt(p, b) && appsFor(p, a))));
     }],
   },
   { // managers
@@ -95,7 +100,7 @@ export const ROUNDS = [
   { // clubs
     open: [(r, t, ps) => {
       const p = take(r, ps.slice(0, 700)), list = [...new Set(p.s.filter(s => s[3]).map(s => s[0]))];
-      return list.length >= 4 && [`Name a ${PL} club that ${p.n} played for.`, 'club', list.map(c => ({ n: c, fact: () => say.record(p, c), x: Math.pow(appsFor(p, c), .7) * Math.pow(t.clubs.find(o => o.n === c).v, .3) }))];
+      return list.length >= 4 && [`Name a ${PL} club that ${p.n} played for.`, 'club', list.map(c => ({ n: c, fact: () => say.record(p, c), x: Math.pow(appsFor(p, c), .7) * Math.pow(t.clubs.find(o => o.n === c).v, .3), sure: proven(p, c) })), (p.m || []).map(s => s[0]).filter(c => !list.includes(c))];
     }],
     every: 5,
     fixed: [
@@ -113,12 +118,12 @@ export function question(r, round, dayNo, t, players) {
   for (let i = 0; i < 3000; i++) {
     const made = (i < 1000 ? pick : take(r, round.open))(r, t, players);
     if (!made) continue;
-    const [ask, kind, list] = made, sure = list.filter(a => a.sure !== false);
+    const [ask, kind, list, maybe = []] = made, sure = list.filter(a => a.sure !== false);
     if (sure.length < (kind === "club" ? 4 : 6) || (!fixed && list.length > sure.length * 1.5)) continue;
     const answers = survey(list, Math.max(1.4, Math.min(5, list.length * .3))).sort((a, b) => a.fans - b.fans);
     // open questions need a well-known answer to fall back on, and a player or manager worth digging for
     if (!fixed && (answers.at(-1).fans < 200 || (kind !== 'club' && answers.find(a => a.sure).fans > 100))) continue;
-    return { ask, kind, answers };
+    return { ask, kind, answers, maybe };
   }
   throw Error('no question found');
 }

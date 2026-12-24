@@ -57,9 +57,11 @@ const uiFor = game => ({
   ending() {
     const i = games.indexOf(game), next = [...games.slice(i + 1), ...games.slice(0, i)].find(g => !stateOf(g)?.end);
     const mine = results(), slot = mine.findIndex(([g]) => g === game), signed = pickTeam(day, pools, mine.map(r => r[1]))[slot];
-    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p, trivia))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${next ? `<button data-go="${next.id}">Play ${next.name}</button>` : ""}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button></div>`;
+    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${next ? `<button data-go="${next.id}">Play ${next.name}</button>` : ""}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button></div>`;
   },
   redraw: () => play(game),
+  // An answer the records can't settle costs nothing. The box is cleared for another try.
+  unsure(what) { $('#say').textContent = `Our records can't settle whether ${what}, so that one is on us. Try another.`; const i = $('#guess'); i.value = ''; i.oninput(); i.focus(); },
   top: () => scrollTo(0, 0),
   // Runs fn after a pause, unless the player has moved to another screen by then.
   after(ms, fn) { const v = visit; setTimeout(() => v === visit && fn(), calm ? 0 : ms); },
@@ -140,7 +142,7 @@ const load = async f => { const r = await fetch('data/' + f, { cache: 'no-cache'
 try {
   const dir = releaseFor(await load('index.json'), day).dir;
   const [list, facts] = await Promise.all(["/players.json", "/trivia.json"].map(f => load(dir + f)));
-  players = prepare(list); trivia = prepareTrivia(facts, players); pools = signings(players, trivia);
+  players = prepare(list); trivia = prepareTrivia(facts, players); pools = signings(players);
   addEventListener('hashchange', route);
   show();
   // Accounts load after the games, so a slow or failed connection never stops anyone playing.
