@@ -17,6 +17,18 @@ const WRONG = {
   'auth/requires-recent-login': 'Your saved scores are deleted. To delete the log-in too, log out, log back in and press delete again.',
 };
 const explain = e => { console.error(e); return WRONG[e.code] || 'That didn\'t work. Check your connection and try again.'; };
+const PAST = 'topbins:past';
+// Who was last logged in on this browser, so the home page can greet them before Firebase has answered.
+const last = { get: () => { try { return JSON.parse(localStorage.getItem('topbins:me')); } catch { return null; } }, set: p => { try { p ? localStorage.setItem('topbins:me', JSON.stringify(p)) : localStorage.removeItem('topbins:me'); } catch {} } };
+// The strip under the games on the home page. app.js shows early() until accounts have loaded.
+const strip = (profile, uid, lost) => lost ? '<div class="me-strip"><p><b>Your account didn\'t load</b><br>Check your connection and try again. The games still work.</p><div class="acts"><button data-again>Try again</button></div></div>' : profile
+      ? `<div class="me-strip">${shirt(profile.club)}<p><b>${esc(profile.name)}</b><br>${profile.club === 'Neutral' ? 'Neutral' : esc(profile.club) + ' fan'}</p><div class="acts"><button data-go="table">Leaderboard</button><button class="alt" data-go="friends">Friends' tables</button><button class="alt" data-go="account">Account</button></div></div>`
+      : `<div class="me-strip"><p><b>Do your club's fans have ball knowledge?</b><br>Log in and pick your club to compare scores with everyone playing today, or start a table for your friends.</p><div class="acts"><button data-go="account">${uid ? 'Pick your club' : 'Log in'}</button></div></div>`;
+export const early = () => {
+  if (!config && !sample) return '';
+  let past = null; try { past = localStorage.getItem(PAST); } catch {} // someone who logged in here before their name was remembered
+  return past && !last.get() ? '<div class="me-strip"><p>Loading your account…</p></div>' : strip(last.get());
+};
 const quiet = e => ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code);
 
 // day: today's date. games: the list of games. results(): finished games in the order they were finished, as [game, points out of 100].
@@ -26,6 +38,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   const api = await (sample ? import('./sample.js').then(m => m.connect()) : import('./firebase.js').then(m => m.connect(config)));
   const $ = q => app.querySelector(q), MAX = games.length * 100;
   let uid, profile = null, cached = null, groups = null, past = {}, queue = Promise.resolve();
+  let lost = false, settled = Promise.resolve(); // lost: the account couldn't be read; settled: today's games are saved and past days loaded
   let overall = null, now = null, known = false; // all-time totals; today's saved result; whether past is up to date, today included
 
   const done = () => results().length === games.length;
@@ -43,7 +56,6 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   });
   // This person's saved days as {day: [total, games finished]}, so streaks follow them to a new phone or browser.
   // It is fetched once a day per browser to keep Firebase use low; today's own result is added from the table.
-  const PAST = 'topbins:past';
   const loadPast = async () => {
     let c = null;
     try { c = JSON.parse(localStorage.getItem(PAST)); } catch {}
@@ -74,7 +86,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     return cached.list;
   };
   const totals = async () => {
-    await scores(); await saveTotal(); // so your own line is right
+    await settled; await scores(); await saveTotal(); // so your own line is right
     if (!overall || Date.now() - overall.at > 180000) overall = { at: Date.now(), list: await api.totals() };
     return overall.list;
   };
@@ -96,6 +108,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
 
   const frame = (title, html) => { app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>${title}</h1></header><main class="panel">${sample ? '<p class="soft">Sample mode: made-up players, nothing is saved online.</p>' : ''}${html}</main></div>`; };
   const say = t => { const e = $('#say'); if (e) e.textContent = t; };
+  const sorry = e => `<p class="wrong">${explain(e)}</p><div class="acts"><button data-again>Try again</button></div>`;
   // Runs a button's job with the button disabled, and shows what went wrong if it fails.
   const run = async (button, job) => { button.disabled = true; say(''); try { await job(); } catch (e) { if (!quiet(e)) say(explain(e)); } button.disabled = false; };
 
@@ -126,7 +139,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
       const name = form.name.value.trim();
       if (name.length < 2) return say('Use a nickname of at least 2 letters.');
       const next = { name, club: form.club.value }, joined = !profile;
-      await api.setProfile(next); profile = next; if (joined) track('sign_up'); await submit();
+      await api.setProfile(next); profile = next; last.set({ uid, ...next }); if (joined) track('sign_up'); await submit();
       await api.renameIn(next).catch(e => console.error(e)); groups = null;
       await loadPast().then(scores).then(saveTotal).catch(e => console.error(e));
       goTo(invite.get() ? 'join=' + invite.get() : done() ? 'table' : 'home');
@@ -164,13 +177,12 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   async function load(title, job) {
     frame(title, '<p>Loading…</p>');
     const here = $('main'), draw = (t, html) => here.isConnected && (frame(t, html), true);
-    try { await job(draw); } catch (e) { draw(title, `<p class="wrong">${explain(e)}</p>`); }
+    try { await job(draw); } catch (e) { draw(title, sorry(e)); }
   }
 
   // The list of someone's friends' tables, with forms to start or join one.
   const friends = () => load("Friends' tables", async draw => {
-    await submit();
-    const list = await tables(), all = list.length ? await scores() : [], spare = MAX_TABLES - list.length;
+    const [list] = await Promise.all([tables(), submit().catch(e => console.error(e))]), all = list.length ? await scores() : [], spare = MAX_TABLES - list.length;
     const mine = t => { const { me, people } = friendTable(t, all, games.map(g => g.id), uid); return me ? `${ordinal(me.place)}<small>of ${people.length} today</small>` : ''; };
     if (!draw("Friends' tables", `${tabs(list, 'friends')}
       ${list.length ? `<div class="rows">${list.map(t => `<a class="row group" href="#friends=${t.code}"><div><h3>${esc(t.name)}</h3><p>${t.uids.length} player${t.uids.length === 1 ? '' : 's'}</p></div><div class="num">${mine(t)}</div></a>`).join('')}</div>` : '<p class="rule">Start a table, send the link to your friends, and see who comes out on top each day and over time.</p>'}
@@ -191,8 +203,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
 
   // One friends' table.
   const group = (code, view) => load("Friends' table", async draw => {
-    await submit();
-    const list = await tables(), t = list.find(t => t.code === code), ever = view === 'all';
+    const [list] = await Promise.all([tables(), submit().catch(e => console.error(e))]), t = list.find(t => t.code === code), ever = view === 'all';
     if (!t) return goTo('friends');
     const all = ever ? await totals() : await scores(), { people, me, rest } = friendTable(t, all, games.map(g => g.id), uid, ever), everyone = standings(ever ? all : full(all), uid, ever).people, left = missing();
     const among = p => ordinal(everyone.find(o => o.uid === p.uid).place), link = `${location.origin}${location.pathname}${sample ? '?sample' : ''}#join=${code}`;
@@ -251,7 +262,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     let s, list = [];
     let playing = 0;
     try { await submit(); const all = await scores(), done = full(all); playing = all.length - done.length; s = standings(done, uid); list = await tables().catch(e => (console.error(e), [])); }
-    catch (e) { if (here.isConnected) frame('Daily table', `<p class="wrong">${explain(e)}</p>`); return; }
+    catch (e) { if (here.isConnected) frame('Daily table', sorry(e)); return; }
     if (!here.isConnected) return; // moved to another screen while loading
     const { people, me, clubs, mine } = s, left = missing();
     frame('Daily table', `${tabs(list, 'table')}${me ? `<h2 class="result">${me.place === 1 ? 'Top of the table' : `${ordinal(me.place)} of ${people.length}`}</h2>
@@ -265,22 +276,31 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
 
   await new Promise(ready => api.onUser(async id => {
     const first = uid === undefined;
-    uid = id; profile = null; cached = null; groups = null; overall = null; now = null; known = false; loaded = null; past = {};
-    if (uid) try { profile = await api.getProfile(); await submit(); } catch (e) { console.error(e); }
-    if (uid && profile) try { await loadPast(); await saveTotal(); } catch (e) { console.error(e); }
-    first ? ready() : uid && !profile ? (location.hash === '#account' ? edit() : location.hash = 'account') : refresh();
+    uid = id; profile = null; lost = false; cached = null; groups = null; overall = null; now = null; known = false; loaded = null; past = {};
+    if (uid) try { profile = await api.getProfile(); } catch (e) { // not the same as having no profile yet
+      console.error(e); const p = last.get();
+      if (p?.uid === uid) profile = { name: p.name, club: p.club }; else lost = true;
+    }
+    if (id !== uid) return; // logged out or changed account meanwhile
+    if (!lost) last.set(profile && { uid, ...profile });
+    // The rest carries on in the background, so nobody waits for it to see the home page.
+    settled = !profile ? Promise.resolve() : submit().catch(e => console.error(e)).then(loadPast).then(saveTotal).catch(e => console.error(e));
+    first ? ready() : uid && !profile && !lost ? (location.hash === '#account' ? edit() : location.hash = 'account') : refresh();
   }));
 
   // screens that need an account: log in first, then pick a nickname and club
-  const member = screen => (code, view) => !uid ? logIn() : !profile ? edit() : screen(code, view);
+  const member = screen => (code, view) => !uid ? logIn() : lost ? frame('Account', sorry(Error('no profile'))) : !profile ? edit() : screen(code, view);
+  const account = member(() => load('Your account', async () => { const here = $('main'); await settled; if (here.isConnected) edit(); })); // your record needs your past days
   return {
-    screens: { account: code => !uid ? logIn(code === 'new' || !!invite.get()) : edit(), table: member(table), friends: member((code, view) => code ? group(code, view) : friends()), join: code => { invite.set(readCode(code || '')); member(join)(code); } },
+    screens: { account: code => !uid ? logIn(code === 'new' || !!invite.get()) : account(), table: member(table), friends: member((code, view) => code ? group(code, view) : friends()), join: code => { invite.set(readCode(code || '')); member(join)(code); } },
     // fills in how each finished game compares, on the home page
     async rank() {
-      if (!uid || !profile || !results().length) return;
+      if (!uid || !profile) return;
+      const run = () => { const e = $('#streak'); if (e) e.textContent = this.streak(); };
+      await settled; run();
+      if (!results().length) return;
       try {
-        await submit(); const all = await scores(), run = $('#streak');
-        if (run) run.textContent = this.streak();
+        await submit(); const all = await scores(); run();
         const mine = soFar(all, uid), place = $('#place');
         if (mine && place) { place.textContent = `${ordinal(mine.place)} of ${mine.of}`; place.parentNode.hidden = false; }
         for (const e of app.querySelectorAll("[data-rank]")) {
@@ -296,10 +316,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
       : { to: 'account=new', button: 'Sign up', text: played ? 'Sign up to save your scores' : 'Sign up free to keep your streak.' },
     // the line under a finished game's buttons, for anyone without an account
     save: () => profile ? '' : `<p class="soft"><a class="nudge" href="#account${uid ? '' : '=new'}">${uid ? 'Pick your club' : 'Sign up'}</a> to save this score and see how you rank.</p>`,
-    // the strip under the games on the home page
-    strip: () => profile
-      ? `<div class="me-strip">${shirt(profile.club)}<p><b>${esc(profile.name)}</b><br>${profile.club === 'Neutral' ? 'Neutral' : esc(profile.club) + ' fan'}</p><div class="acts"><button data-go="table">Leaderboard</button><button class="alt" data-go="friends">Friends' tables</button><button class="alt" data-go="account">Account</button></div></div>`
-      : `<div class="me-strip"><p><b>Do your club's fans have ball knowledge?</b><br>Log in and pick your club to compare scores with everyone playing today, or start a table for your friends.</p><div class="acts"><button data-go="account">${uid ? 'Pick your club' : 'Log in'}</button></div></div>`,
+    strip: () => strip(profile, uid, lost), lost: () => lost,
     // the button shown after the last game of the day
     ending: () => done() ? `<button data-go="table">See how you ranked</button>` : '',
     finished: () => submit().catch(e => console.error(e)),

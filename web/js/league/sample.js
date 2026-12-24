@@ -1,5 +1,6 @@
 // A stand-in for Firebase with made-up players, to try log-in and the table on this computer:
 // open http://localhost:8123/?sample. Nothing is sent anywhere, and the live site never loads it.
+// Add &slow=3000 to make every request take 3 seconds, or &fail=tables to make the first request of that name fail.
 import { rng, take, sum } from "../lib.js";
 import { merge } from "./standings.js";
 
@@ -13,7 +14,7 @@ export async function connect() {
   let tell = () => {};
   const enter = async () => { mem.user = 'me'; keep(); tell('me'); };
   const leave = async () => { mem.user = null; keep(); tell(null); };
-  return {
+  const api = {
     onUser(fn) { tell = fn; setTimeout(() => fn(mem.user)); },
     google: enter, signUp: enter,
     async logIn(email, password) { if (password.length < 6) throw { code: 'auth/invalid-credential' }; return enter(); },
@@ -45,4 +46,11 @@ export async function connect() {
     async renameIn(p) { for (const t of await tables()) mem.tables[t.code].people.me = p; keep(); },
     async remove() { for (const t of await tables()) await this.leaveTable(t.code); mem.profile = null; mem.total = null; mem.scores = {}; await leave(); },
   };
+  const ask = new URLSearchParams(location.search), slow = +ask.get('slow') || 0; let fail = ask.get('fail');
+  for (const [name, job] of Object.entries(api)) if (name !== 'onUser') api[name] = async (...a) => {
+    if (slow) await new Promise(r => setTimeout(r, slow));
+    if (fail === name) { fail = null; throw Error(`${name} failed, as asked`); }
+    return job.apply(api, a);
+  };
+  return api;
 }

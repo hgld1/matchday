@@ -4,6 +4,7 @@ import { kit } from '../web/js/shirts.js';
 import games from '../web/js/games/index.js';
 import { standings, verdict, gameRank, merge, soFar, streaks, zone, bands, ZONES } from '../web/js/league/standings.js';
 import { newCode, readCode, friendTable } from '../web/js/league/friends.js';
+import { patient } from '../web/js/league/patient.js';
 import { prepareTrivia } from '../web/js/trivia.js';
 import { signings, gradeOf } from '../web/js/calibre.js';
 import { pickTeam, SLOTS, grade, rating } from '../web/js/team.js';
@@ -48,7 +49,7 @@ export async function check(load, days = 365) {
       log.push(`${g.name}: ${days} days of puzzles fine`);
     }
   }
-  log.push(checkTable());
+  log.push(checkTable(), await checkPatience());
   return log;
 }
 
@@ -99,4 +100,22 @@ export function checkTable() {
   const g2 = friendTable(pals, [ever('a', 'x', 10, 1), ever('b', 'x', 20, 1), ever('z', 'x', 99, 1)], ['x', 'y'], 'a', true);
   same([g2.people.map(p => [p.name, p.club, p.place, p.zone]), g2.rest.map(p => p.name)], [[['Bo', 'Leeds', 1, 'champions'], ['Al', 'Leeds', 2, 'relegation']], ['Cy', 'Ed']], "a friends' all-time table");
   return "Tables: daily, all-time, tags, ties, streaks, places, game ranks, club averages and friends' tables fine";
+}
+
+// Requests that stall, fail or are refused, with made-up requests and short waits.
+export async function checkPatience() {
+  const never = () => new Promise(() => {}), no = code => Promise.reject(Object.assign(Error(code), { code }));
+  let mended = 0, tries = 0;
+  const make = () => { mended = tries = 0; return patient(async () => { mended++; }, 30, 30); };
+  const then = (...answers) => () => answers[Math.min(tries++, answers.length - 1)]();
+  const got = async p => { try { return await p; } catch (e) { return 'error: ' + e.code; } };
+  const same = async (p, want, what) => { const g = JSON.stringify([await got(p), mended, tries]); if (g !== JSON.stringify(want)) throw Error(`connection: ${what} gives ${g}, expected ${JSON.stringify(want)}`); };
+  await same(make().read(then(async () => 'ok')), ['ok', 0, 1], 'a quick answer');
+  await same(make().read(then(never, async () => 'ok')), ['ok', 1, 2], 'a stalled request');
+  await same(make().read(then(() => no('unavailable'), async () => 'ok')), ['ok', 1, 2], 'a dropped connection');
+  await same(make().read(then(() => no('permission-denied'))), ['error: permission-denied', 0, 1], 'a refusal');
+  await same(make().read(then(never)), ['error: slow', 1, 2], 'no connection at all');
+  await same(make().write(new Promise(r => setTimeout(() => r('saved'), 45))), ['saved', 1, 0], 'a slow save');
+  const c = make(); await same(Promise.all([c.read(then(never, never, async () => 1)), c.read(then(never, never, async () => 2))]).then(x => x.length), [2, 1, 4], 'two stalled requests');
+  return 'Connection: stalls, drops, refusals and slow saves fine';
 }

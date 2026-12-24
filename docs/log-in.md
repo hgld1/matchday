@@ -32,6 +32,7 @@ These settings are meant to be public. Never add a "service account" or "private
 - Streaks and the record on the account page come from the saved days, so they work on any device. Days played before someone made an account stay in the browser they were played in. A person's history is read once a day per browser, one read per day they have played.
 - **Friends' tables** rank a few people against each other each day, next to their overall place. Anyone with an account can be in up to 10, and a table holds up to 50 players. Whoever starts one names it, and the invite link or its 8-letter code lets others in. A table disappears when the last person leaves.
 - Friends' tables reuse the scores already loaded for the daily table, so they add very little Firebase use. The limit of 10 is `MAX_TABLES` in `web/js/league/friends.js`. It is checked by the site, and everything else by the rules in `firebase/firestore.rules`.
+- If Firebase doesn't answer within 8 seconds, `web/js/league/patient.js` remakes the connection and asks once more, then the page offers **Try again**. To see how the site copes, open the sample with `&slow=3000` or `&fail=tables` (see `web/js/league/sample.js`).
 - Scores are worked out in the player's browser, so someone technical could send a false one. That's fine among friends, but don't offer prizes.
 
 ## People's data

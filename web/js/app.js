@@ -7,7 +7,7 @@ import { prepareTrivia } from "./trivia.js";
 import { SLOTS, pickTeam, teamRating, grade, teamGrade } from "./team.js";
 import { signings, because } from './calibre.js';
 import games from './games/index.js';
-import { startLeague } from "./league/index.js";
+import * as accounts from "./league/index.js"; // the whole module, so an older copy in someone's browser can't stop the page loading
 import { streaks } from "./league/standings.js";
 import { screen, track } from './analytics.js';
 import { touch } from './search.js';
@@ -89,7 +89,8 @@ function play(game) {
 
 app.addEventListener('click', async e => {
   const go = e.target.closest('[data-go]'), copy = e.target.closest('[data-copy]');
-  if (go) location.hash = go.dataset.go;
+  if (e.target.closest('[data-again]')) league && !league.lost?.() ? route() : location.reload();
+  if (go) location.hash === '#' + go.dataset.go ? route() : location.hash = go.dataset.go; // already there? show it again
   if (copy) {
     track('share', { method: 'copy', content_type: 'result' });
     try { await navigator.clipboard.writeText(shareText()); copy.textContent = 'Copied. Send it!'; }
@@ -123,7 +124,7 @@ function home() {
   };
   app.innerHTML = `<header class="hero">${stadium()}<div class="squad">${["Newcastle", "Chelsea", "Arsenal", "Man City", "Aston Villa"].map(shirt).join("")}</div><div class="title"><h1><span>PL Matchday</span> <strong>Ball <br>Knowledge</strong></h1><p>${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p><p class="fan">Unofficial fan game</p></div></header>
     <div class="wrap"><main class="games">${done.length === games.length ? todayCard() + games.map(card).join("") : games.map(card).join("") + todayCard()}</main>
-    ${league?.strip() || ""}
+    ${(league ? league.strip() : accounts.early?.()) || ""}
     <section class="five"><div class="head"><h2>Your five-a-side</h2>${done.length ? `<p>Team rating <b>${team.rating}</b> <span class="tag ${team.css}">${team.grade}</span></p>` : ""}</div>
       <p>${done.length === games.length ? "Full team. Press Copy result above to compare it with friends." : `${done.length ? `${done.length} of ${games.length} signed.` : "Each game you finish signs a player, starting in goal."} The better you do, the better the player.`}</p>${team.html}</section>
     <div class="foot"><small>Premier League seasons only, from 1992. Records from Wikipedia (CC BY-SA) and Wikidata. A free fan project, not affiliated with or endorsed by the Premier League, any club, player or broadcaster.</small><a class="nudge" href="#privacy">Privacy</a></div></div>`;
@@ -143,10 +144,19 @@ setInterval(tick, 30000);
 const TITLES = { privacy: 'Privacy', account: 'Account', table: 'Leaderboard', friends: "Friends' tables", join: 'Join a table' }; // how other screens are named in the visitor counts
 function privacyPage() { app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>Privacy</h1></header><main class="panel">${privacy()}</main></div>`; }
 addEventListener('consent', () => { if (location.hash === '#privacy') privacyPage(); });
+// A screen that needs accounts, opened before they've loaded.
+let trouble = false;
+function connecting(title) {
+  const draw = html => { app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>${title}</h1></header><main class="panel">${html}</main></div>`; };
+  const sorry = () => draw(`<p class="wrong">Accounts didn't load. Check your connection and try again. The games still work.</p><div class="acts"><button data-again>Try again</button></div>`);
+  if (trouble) return sorry();
+  draw('<p>Loading…</p>');
+  const v = visit; setTimeout(() => { if (v === visit && !league) sorry(); }, 20000);
+}
 const show = () => {
   visit++; document.querySelector(".confetti")?.remove(); document.body.classList.remove('typing');
   const [at, code, view] = location.hash.slice(1).split('='), g = games.find(x => x.id === at); // "#join=ABCD2345" opens the join screen with that code
-  g ? play(g) : at === 'privacy' ? privacyPage() : (league?.screens[at] || home)(code, view);
+  g ? play(g) : at === 'privacy' ? privacyPage() : !league && TITLES[at] && accounts.early?.() ? connecting(TITLES[at]) : (league?.screens[at] || home)(code, view);
   const title = g?.name || TITLES[at];
   title ? screen(at, title) : screen('home', 'Home');
   scrollTo(0, 0);
@@ -167,12 +177,12 @@ try {
   addEventListener('hashchange', route);
   show();
   // Accounts load after the games, so a slow or failed connection never stops anyone playing.
-  startLeague({ app, day, games, results, localDays, pitch, refresh: show, track })
+  accounts.startLeague({ app, day, games, results, localDays, pitch, refresh: show, track })
     .then(l => {
       league = l;
       const at = location.hash.slice(1).split('=')[0];
-      if (l?.screens[at]) show(); else if (l && $('.info')) { $('.info').outerHTML = todayCard(); $('.five').insertAdjacentHTML('beforebegin', l.strip()); tick(); l.rank(); }
-    }, e => console.error(e));
+      if (l?.screens[at]) show(); else if (l && $('.info')) { $('.info').outerHTML = todayCard(); $('.me-strip')?.remove(); $('.five').insertAdjacentHTML('beforebegin', l.strip()); tick(); l.rank(); }
+    }, e => { console.error(e); trouble = true; const at = location.hash.slice(1).split('=')[0]; if (at !== 'privacy' && TITLES[at]) show(); });
 } catch (e) {
   console.error(e);
   app.innerHTML = '<div class="wrap"><p style="padding:40px 0">The player list didn\'t load. Refresh to try again.</p></div>';
