@@ -21,7 +21,7 @@ const quiet = e => ['auth/popup-closed-by-user', 'auth/cancelled-popup-request']
 
 // day: today's date. games: the list of games. results(): finished games in the order they were finished, as [game, points out of 100].
 // localDays(): days played in this browser. pitch(played): a drawn five-a-side team, and its rating. refresh(): redraws the current screen.
-export async function startLeague({ app, day, games, results, localDays, pitch, refresh }) {
+export async function startLeague({ app, day, games, results, localDays, pitch, refresh, track }) {
   if (!config && !sample) return null;
   const api = await (sample ? import('./sample.js').then(m => m.connect()) : import('./firebase.js').then(m => m.connect(config)));
   const $ = q => app.querySelector(q), MAX = games.length * 100;
@@ -106,7 +106,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
         <label>Password<input type="password" name="password" autocomplete="${joining ? 'new-password' : 'current-password'}" minlength="6" required></label>
         <p id="say" role="alert" class="wrong"></p>
         <div class="acts"><button>${joining ? 'Create account' : 'Log in'}</button><button type="button" class="alt" id="swap">${joining ? 'I have an account' : 'Create an account'}</button>${joining ? '' : '<button type="button" class="alt" id="forgot">Forgot password</button>'}</div></form>
-      <p class="soft">Other players see only the nickname and club you choose, and your scores. They never see your email.</p>`);
+      <p class="soft">Other players see only the nickname and club you choose, and your scores. They never see your email. <a class="nudge" href="#privacy">Privacy</a></p>`);
     const form = $('#form');
     $('#google').onclick = e => run(e.target, api.google);
     $('#swap').onclick = () => logIn(!joining);
@@ -125,8 +125,8 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     form.onsubmit = e => { e.preventDefault(); run(form.querySelector('.acts button'), async () => {
       const name = form.name.value.trim();
       if (name.length < 2) return say('Use a nickname of at least 2 letters.');
-      const next = { name, club: form.club.value };
-      await api.setProfile(next); profile = next; await submit();
+      const next = { name, club: form.club.value }, joined = !profile;
+      await api.setProfile(next); profile = next; if (joined) track('sign_up'); await submit();
       await api.renameIn(next).catch(e => console.error(e)); groups = null;
       await loadPast().then(scores).then(saveTotal).catch(e => console.error(e));
       goTo(invite.get() ? 'join=' + invite.get() : done() ? 'table' : 'home');
@@ -183,7 +183,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
       groups = null;
       if ((await tables()).length >= MAX_TABLES) return friends(); // made one on another device meanwhile
       const code = newCode();
-      await api.createTable(code, name, profile); groups = null; goTo('friends=' + code);
+      await api.createTable(code, name, profile); track('create_table'); groups = null; goTo('friends=' + code);
     }); };
     $('#code').onsubmit = e => { e.preventDefault(); const c = readCode(e.target.code.value); c ? goTo('join=' + c) : say('That isn\'t an invite code. It should be 8 letters and numbers.'); };
   });
@@ -204,6 +204,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
       <section class="stack"><h2>Invite friends</h2><p>Anyone with this link can join, so only share it with people you know.</p><p class="link-box">${esc(link)}</p><p class="soft">Or give them the code: <b>${code}</b></p>
         <div class="acts"><button id="invite">Send invite</button><button class="alt" id="leave">Leave table</button></div><p id="say" role="alert" class="wrong"></p></section>`)) return;
     $('#invite').onclick = async e => {
+      track('share', { method: 'invite', content_type: 'table' });
       const text = `Join my table "${t.name}" on PL Matchday: Ball Knowledge`, b = e.target;
       try { if (navigator.share) await navigator.share({ text, url: link }); else { await navigator.clipboard.writeText(`${text}: ${link}`); b.textContent = 'Invite copied'; } }
       catch (err) { if (err.name !== 'AbortError') say('Copy the link above and send it to your friends.'); }
@@ -227,7 +228,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     if (!draw('Join a table', `<h2 class="name">${esc(t.name)}</h2><p>${t.uids.length} player${t.uids.length === 1 ? '' : 's'}: ${names.map(esc).join(', ')}${more ? ` and ${more} more` : ''}.</p>
       <p class="soft">They'll see your nickname, your club and your scores. You can leave at any time.</p>
       <p id="say" role="alert" class="wrong"></p><div class="acts"><button id="yes">Join table</button><button class="alt" id="no">Not now</button></div>`)) return;
-    $('#yes').onclick = e => run(e.target, async () => { await api.joinTable(code, profile); invite.set(null); groups = null; goTo('friends=' + code); });
+    $('#yes').onclick = e => run(e.target, async () => { await api.joinTable(code, profile); track('join_table'); invite.set(null); groups = null; goTo('friends=' + code); });
     $('#no').onclick = () => { invite.set(null); goTo('home'); };
   });
 

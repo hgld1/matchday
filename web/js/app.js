@@ -9,6 +9,8 @@ import { signings, because } from './calibre.js';
 import games from './games/index.js';
 import { startLeague } from "./league/index.js";
 import { streaks } from "./league/standings.js";
+import { screen, track } from './analytics.js';
+import { privacy } from './privacy.js';
 
 const app = document.getElementById('app'), $ = q => app.querySelector(q), $$ = q => [...app.querySelectorAll(q)];
 const now = new Date(), day = dayKey(now);
@@ -50,7 +52,7 @@ const uiFor = game => ({
   $, $$, shirt, calm, confetti,
   save() {
     const s = stateOf(game);
-    if (s?.end) s.nth ??= games.filter(g => g !== game && stateOf(g)?.end).length;
+    if (s?.end && s.nth == null) { s.nth = games.filter(g => g !== game && stateOf(g)?.end).length; track('finish_' + game.id.replaceAll('-', '_')); }
     save();
     if (s?.end) league?.finished();
   },
@@ -84,6 +86,7 @@ app.addEventListener('click', async e => {
   const go = e.target.closest('[data-go]'), copy = e.target.closest('[data-copy]');
   if (go) location.hash = go.dataset.go;
   if (copy) {
+    track('share', { method: 'copy', content_type: 'result' });
     try { await navigator.clipboard.writeText(shareText()); copy.textContent = 'Copied. Send it!'; }
     catch {
       let t = $('#txt');
@@ -118,7 +121,7 @@ function home() {
     ${league?.strip() || ""}
     <section class="five"><div class="head"><h2>Your five-a-side</h2>${done.length ? `<p>Team rating <b>${team.rating}</b> <span class="tag ${team.css}">${team.grade}</span></p>` : ""}</div>
       <p>${done.length === games.length ? "Full team. Press Copy result above to compare it with friends." : `${done.length ? `${done.length} of ${games.length} signed.` : "Each game you finish signs a player, starting in goal."} The better you do, the better the player.`}</p>${team.html}</section>
-    <div class="foot"><small>Premier League seasons only, from 1992. Records from Wikipedia (CC BY-SA) and Wikidata. A free fan project, not affiliated with or endorsed by the Premier League, any club, player or broadcaster.</small></div></div>`;
+    <div class="foot"><small>Premier League seasons only, from 1992. Records from Wikipedia (CC BY-SA) and Wikidata. A free fan project, not affiliated with or endorsed by the Premier League, any club, player or broadcaster.</small><a class="nudge" href="#privacy">Privacy</a></div></div>`;
   tick(); league?.rank();
 }
 function tick() {
@@ -132,10 +135,15 @@ function tick() {
 setInterval(tick, 30000);
 
 /* ---------- start ---------- */
+const TITLES = { privacy: 'Privacy', account: 'Account', table: 'Leaderboard', friends: "Friends' tables", join: 'Join a table' }; // how other screens are named in the visitor counts
+function privacyPage() { app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>Privacy</h1></header><main class="panel">${privacy()}</main></div>`; }
+addEventListener('consent', () => { if (location.hash === '#privacy') privacyPage(); });
 const show = () => {
   visit++; document.querySelector(".confetti")?.remove();
   const [at, code, view] = location.hash.slice(1).split('='), g = games.find(x => x.id === at); // "#join=ABCD2345" opens the join screen with that code
-  g ? play(g) : (league?.screens[at] || home)(code, view);
+  g ? play(g) : at === 'privacy' ? privacyPage() : (league?.screens[at] || home)(code, view);
+  const title = g?.name || TITLES[at];
+  title ? screen(at, title) : screen('home', 'Home');
   scrollTo(0, 0);
 };
 // Changing screen: coloured bars sweep across and the new screen appears behind them.
@@ -154,7 +162,7 @@ try {
   addEventListener('hashchange', route);
   show();
   // Accounts load after the games, so a slow or failed connection never stops anyone playing.
-  startLeague({ app, day, games, results, localDays, pitch, refresh: show })
+  startLeague({ app, day, games, results, localDays, pitch, refresh: show, track })
     .then(l => {
       league = l;
       const at = location.hash.slice(1).split('=')[0];

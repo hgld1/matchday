@@ -36,7 +36,7 @@ These settings are meant to be public. Never add a "service account" or "private
 
 ## People's data
 
-You'll be responsible for what the site stores: an email address (in Firebase Authentication), a nickname, a club, daily scores, an all-time total and any friends' tables. Other players see only the nickname, club and scores. **Delete account** removes all of it. If you open the game beyond friends, add a privacy page first.
+You'll be responsible for what the site stores: an email address (in Firebase Authentication), a nickname, a club, daily scores, an all-time total and any friends' tables. Other players see only the nickname, club and scores. **Delete account** removes all of it. The privacy page is `web/js/privacy.js`. Keep it up to date with what the site stores.
 
 ## Trying it on this computer
 

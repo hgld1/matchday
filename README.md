@@ -45,6 +45,10 @@ If log-in is on, also add the game to both lists in `firebase/firestore.rules` a
 
 Off until you connect a free Firebase project. Follow `docs/log-in.md`.
 
+## Visitor numbers
+
+Google Analytics, for people who allow it. `docs/analytics.md` says where to look and how to switch it off.
+
 ## Player data
 
 **Refresh player data** runs every Tuesday. It rebuilds stats, trivia lists and page views from Wikipedia and Wikidata, checks them against records that can't change (Shearer's 260 goals, for example), and releases them two days ahead so no puzzle changes midway through a day. You can also start it from the Actions tab.
