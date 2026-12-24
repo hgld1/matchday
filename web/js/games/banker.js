@@ -34,7 +34,7 @@ export default {
 
   start: () => ({ picks: [] }),
   result: g => `${num(g.total)}, target ${num(g.target)}`,
-  share: g => (g.total >= g.target ? '✅ ' : '❌ ') + g.total + '/' + g.target,
+  share: g => `${g.total}/${g.target} ${g.total >= g.target ? '✅' : '❌'}`,
   points: g => Math.min(100, g.total / (g.best || g.target) * 100),
 
   play({ puzzle, state: g, ui }) {

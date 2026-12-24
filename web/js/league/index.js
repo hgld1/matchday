@@ -100,7 +100,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   const run = async (button, job) => { button.disabled = true; say(''); try { await job(); } catch (e) { if (!quiet(e)) say(explain(e)); } button.disabled = false; };
 
   function logIn(joining = !!invite.get()) {
-    frame(joining ? 'Create account' : 'Log in', `${invite.get() ? `<h2>You're invited to a friends' table</h2><p class="rule">You need an account to join. An email and password will do, then pick a nickname and club.</p>` : `<p class="rule">Log in to compare your score with today's other players, and see whether your club's fans know their football.</p>`}
+    frame(joining ? 'Create account' : 'Log in', `${invite.get() ? `<h2>You're invited to a friends' table</h2><p class="rule">You need an account to join. An email and password will do, then pick a nickname and club.</p>` : `<p class="rule">${joining ? "Keep your streak on any device, join the leaderboard and start tables with your friends. It's free, and any games you've finished today will count." : "Log in to compare your score with today's other players, and see whether your club's fans know their football."}</p>`}
       <button id="google">Continue with Google</button><p class="or">or use an email and password</p>
       <form id="form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required></label>
         <label>Password<input type="password" name="password" autocomplete="${joining ? 'new-password' : 'current-password'}" minlength="6" required></label>
@@ -272,7 +272,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   // screens that need an account: log in first, then pick a nickname and club
   const member = screen => (code, view) => !uid ? logIn() : !profile ? edit() : screen(code, view);
   return {
-    screens: { account: () => !uid ? logIn() : edit(), table: member(table), friends: member((code, view) => code ? group(code, view) : friends()), join: code => { invite.set(readCode(code || '')); member(join)(code); } },
+    screens: { account: code => !uid ? logIn(code === 'new' || !!invite.get()) : edit(), table: member(table), friends: member((code, view) => code ? group(code, view) : friends()), join: code => { invite.set(readCode(code || '')); member(join)(code); } },
     // fills in how each finished game compares, on the home page
     async rank() {
       if (!uid || !profile || !results().length) return;
@@ -288,6 +288,12 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
       } catch (e) { console.error(e); }
     },
     streak: () => { const n = myRun().now; return `${n} day${n === 1 ? '' : 's'}`; },
+    // What the Today card on the home page asks for. Once a game is finished its button copies the result, so only the text and link show.
+    nudge: played => profile ? { to: 'friends', button: 'Invite friends', text: played ? 'Invite friends' : '' }
+      : uid ? { to: 'account', button: 'Pick your club', text: played ? 'Pick your club to save your scores' : 'One step left to join the leaderboard.' }
+      : { to: 'account=new', button: 'Sign up', text: played ? 'Sign up to save your scores' : 'Sign up free to keep your streak.' },
+    // the line under a finished game's buttons, for anyone without an account
+    save: () => profile ? '' : `<p class="soft"><a class="nudge" href="#account${uid ? '' : '=new'}">${uid ? 'Pick your club' : 'Sign up'}</a> to save this score and see how you rank.</p>`,
     // the strip under the games on the home page
     strip: () => profile
       ? `<div class="me-strip">${shirt(profile.club)}<p><b>${esc(profile.name)}</b><br>${profile.club === 'Neutral' ? 'Neutral' : esc(profile.club) + ' fan'}</p><div class="acts"><button data-go="table">Leaderboard</button><button class="alt" data-go="friends">Friends' tables</button><button class="alt" data-go="account">Account</button></div></div>`

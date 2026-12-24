@@ -32,6 +32,8 @@ export const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLo
    Seasons are [start year, apps, goals] when the season-by-season record is known, or just start years when it isn't. */
 export const apps = p => sum(p.s.map(s => s[3] || 0));
 export const main = p => p.s.reduce((a, b) => (b[3] || 0) > (a[3] || 0) ? b : a)[0];
+// "Santa Cruz" for Roque Santa Cruz. Korean and Chinese names already start with the surname, so they stay whole, and so do short ones like João Pedro.
+export const surname = p => p.n.length <= 10 || /Korea|China/.test(p.c) ? p.n : p.n.split(' ').slice(1).join(' ') || p.n;
 export const clubs = p => [...new Set(p.s.map(s => s[0]))].join(', ');
 // Is it certain they played for the club in the Premier League, or might some or all of those games have been in a lower division?
 export const sureOf = (p, club) => p.s.some(s => s[0] === club && s[3] && (s[5] || Array.isArray(s[6]?.[0]) || (s[3] >= 20 && (s[6]?.length || 0) * 2 >= (s[2] ?? 2100) - s[1])));

@@ -1,5 +1,5 @@
 // The frame around the games: home page, saved results, sharing and screen layout. Rules live in js/games/.
-import { esc, dayKey, main, prepare, releaseFor } from './lib.js';
+import { esc, dayKey, main, surname, prepare, releaseFor } from './lib.js';
 import { shirt } from "./shirts.js";
 import { blank, clock } from "./pixels.js";
 import { stadium } from "./stadium.js";
@@ -28,10 +28,14 @@ const results = () => games.map((g, i) => [g, stateOf(g), i]).filter(([, s]) => 
 // Days played in this browser. When someone is logged in, league/index.js adds the days saved to their account.
 const localDays = () => Object.keys(store).filter(d => Object.values(store[d]).some(s => s.end));
 const streak = () => { const n = streaks(localDays(), day).now; return league?.streak() || `${n} day${n === 1 ? '' : 's'}`; };
-const shareText = () => { const team = pickTeam(day, pools, results().map(r => r[1])); return ["PL Matchday: Ball Knowledge, " + now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
-  ...games.filter(g => stateOf(g)?.end).map(g => g.name + ' ' + g.share(stateOf(g))),
-  ...(team.length ? [`My five-a-side: ${teamRating(team)}, ${teamGrade(teamRating(team))}`, ...team.map((t, i) => `${["GK", "DEF", "MID", "FWD", "FWD"][i]} ${t.p.n} ${t.rating}, ${grade(t.rating).name} (${results()[i][0].name})`)] : []),
-  ...(['localhost', '127.0.0.1'].includes(location.hostname) ? [] : [location.origin + location.pathname])].join("\n"); };
+// What Copy result puts on the clipboard: the team's rating, a line per finished game, the players, then the link.
+const shareText = () => {
+  const team = pickTeam(day, pools, results().map(r => r[1])), rating = teamRating(team);
+  return [`Ball Knowledge, ${now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, `⭐ ${rating} ${teamGrade(rating)}`, '',
+    ...games.filter(g => stateOf(g)?.end).map(g => `${g.name}: ${g.share(stateOf(g))}`), '',
+    team.map(t => `${surname(t.p)} ${t.rating}`).join(', '),
+    ...(['localhost', '127.0.0.1'].includes(location.hostname) ? [] : [(location.origin + location.pathname).replace(/\/$/, '')])].join('\n');
+};
 
 /* ---------- what each game can use to draw itself ---------- */
 // A short burst of confetti in broadcast colours, for wins only.
@@ -57,7 +61,7 @@ const uiFor = game => ({
   ending() {
     const i = games.indexOf(game), next = [...games.slice(i + 1), ...games.slice(0, i)].find(g => !stateOf(g)?.end);
     const mine = results(), slot = mine.findIndex(([g]) => g === game), signed = pickTeam(day, pools, mine.map(r => r[1]))[slot];
-    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${next ? `<button data-go="${next.id}">Play ${next.name}</button>` : ""}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button></div>`;
+    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${next ? `<button data-go="${next.id}">Play ${next.name}</button>` : ""}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button></div>${league?.save() || ""}`;
   },
   redraw: () => play(game),
   // An answer the records can't settle costs nothing. The box is cleared for another try.
@@ -80,7 +84,7 @@ app.addEventListener('click', async e => {
   const go = e.target.closest('[data-go]'), copy = e.target.closest('[data-copy]');
   if (go) location.hash = go.dataset.go;
   if (copy) {
-    try { await navigator.clipboard.writeText(shareText()); copy.textContent = 'Copied'; }
+    try { await navigator.clipboard.writeText(shareText()); copy.textContent = 'Copied. Send it!'; }
     catch {
       let t = $('#txt');
       if (!t) { t = document.createElement('pre'); t.id = 'txt'; copy.closest('.games, .acts').after(t); }
@@ -96,17 +100,21 @@ function pitch(played) {
   const spot = i => { const t = team[i], [, role] = SLOTS[i]; return `<li class="s${i} ${t ? grade(t.rating).css : "empty"}">${t ? shirt(main(t.p)) : blank}${t ? `<b>${t.rating}</b>` : ""}<span>${t ? `${esc(t.p.n)}<small>${grade(t.rating).name}</small><small>${played[i][0].name}</small>` : role}</span></li>`; };
   return { rating, grade: teamGrade(rating), css: grade(rating).css, html: `<ol class="pitch">${SLOTS.map((_, i) => spot(i)).join("")}</ol>` };
 }
+// The Today card. Rank is the grade of the average score so far, and place appears once the day's table has loaded.
+// Its link and button ask for one thing at a time: sign up, invite friends or copy the result. league.nudge() picks the words.
+function todayCard() {
+  const done = results(), team = pitch(done), ask = league?.nudge(done.length > 0);
+  const line = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
+  return `<section class="game info" aria-label="Today"><span class="art">${clock}</span><div class="txt"><h2>Today</h2><dl>${line('Next in', '<span id="next"></span>')}${line('Streak', `<span id="streak">${streak()}</span>`)}${done.length ? line('Rank', `<span class="tag ${team.css}">${team.grade}</span>`) : ''}<div hidden><dt>Place</dt><dd id="place"></dd></div></dl>${!ask?.text ? '' : done.length ? `<a class="nudge" href="#${ask.to}">${ask.text}</a>` : `<p>${ask.text}</p>`}</div>${done.length ? '<button data-copy>Copy result</button>' : ask ? `<button data-go="${ask.to}">${ask.button}</button>` : '<b>Pick a game</b>'}</section>`;
+}
 function home() {
   const done = results(), team = pitch(done);
   const card = g => {
     const st = stateOf(g);
     return `<a class="game${st?.end ? " played" : ""}" href="#${g.id}"><span class="art">${g.art}</span><span class="txt"><h2>${g.name}</h2><p>${st?.end ? g.result(st) : g.blurb}</p>${st?.end ? `<p class="rank" data-rank="${g.id}"></p>` : ""}</span><b>${st?.end ? "Result" : st ? "Resume" : "Play"}</b></a>`;
   };
-  // The sixth tile. Rank is the grade of the average score so far, and place appears once the day's table has loaded.
-  const line = (l, v, more = '') => `<div${more}><dt>${l}</dt><dd>${v}</dd></div>`;
-  const info = `<section class="game info" aria-label="Today"><span class="art">${clock}</span><div class="txt"><h2>Today</h2><dl>${line('Next in', '<span id="next"></span>')}${line('Streak', `<span id="streak">${streak()}</span>`)}${line('Played', `${done.length} of ${games.length}`)}${line('Rank', done.length ? `<span class="tag ${team.css}">${team.grade}</span>` : 'Unranked')}<div hidden><dt>Place</dt><dd id="place"></dd></div></dl></div>${done.length ? '<button data-copy>Copy result</button>' : '<b>Pick a game</b>'}</section>`;
   app.innerHTML = `<header class="hero">${stadium()}<div class="squad">${["Newcastle", "Chelsea", "Arsenal", "Man City", "Aston Villa"].map(shirt).join("")}</div><div class="title"><h1><span>PL Matchday</span> <strong>Ball <br>Knowledge</strong></h1><p>${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p><p class="fan">Unofficial fan game</p></div></header>
-    <div class="wrap"><main class="games">${games.map(card).join("")}${info}</main>
+    <div class="wrap"><main class="games">${done.length === games.length ? todayCard() + games.map(card).join("") : games.map(card).join("") + todayCard()}</main>
     ${league?.strip() || ""}
     <section class="five"><div class="head"><h2>Your five-a-side</h2>${done.length ? `<p>Team rating <b>${team.rating}</b> <span class="tag ${team.css}">${team.grade}</span></p>` : ""}</div>
       <p>${done.length === games.length ? "Full team. Press Copy result above to compare it with friends." : `${done.length ? `${done.length} of ${games.length} signed.` : "Each game you finish signs a player, starting in goal."} The better you do, the better the player.`}</p>${team.html}</section>
@@ -150,7 +158,7 @@ try {
     .then(l => {
       league = l;
       const at = location.hash.slice(1).split('=')[0];
-      if (l?.screens[at]) show(); else if (l) { $(".five")?.insertAdjacentHTML("beforebegin", l.strip()); if ($('#streak')) $('#streak').textContent = streak(); l.rank(); }
+      if (l?.screens[at]) show(); else if (l && $('.info')) { $('.info').outerHTML = todayCard(); $('.five').insertAdjacentHTML('beforebegin', l.strip()); tick(); l.rank(); }
     }, e => console.error(e));
 } catch (e) {
   console.error(e);
