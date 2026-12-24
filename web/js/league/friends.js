@@ -1,7 +1,7 @@
 // Friends' tables: invite codes, and who ranks where. No page or browser dependencies, so the tests can use it.
 import { standings } from './standings.js';
 
-export const MAX_TABLES = 3, MAX_PLAYERS = 50; // MAX_PLAYERS is also in firebase/firestore.rules
+export const MAX_TABLES = 10, MAX_PLAYERS = 50; // MAX_PLAYERS is also in firebase/firestore.rules
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0, O, 1, I or L, which are easy to mix up
 
 export const newCode = () => [...crypto.getRandomValues(new Uint32Array(8))].map(n => LETTERS[n % LETTERS.length]).join('');

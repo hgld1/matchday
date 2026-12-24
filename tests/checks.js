@@ -58,6 +58,7 @@ export function checkTable() {
   const list = [p('a', 'Arsenal', 300), p('b', 'Arsenal', 200), p('c', 'Leeds', 300), p('d', 'Neutral', 100)];
   const same = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw Error(`table: ${what} is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); };
   const s = standings(list, 'b');
+  same(games.find(g => g.id === 'six-degrees').share({ won: 1, links: 3 }), '2 players ✅', 'the copied Six degrees line');
   same(s.people.map(x => x.place), [1, 2, 3, 4], 'places');
   same(s.clubs.map(c => [c.club, c.fans, c.average, c.place]), [['Leeds', 1, 300, 1], ['Arsenal', 2, 250, 2]], 'clubs');
   same([s.me.place, s.beaten, s.others], [3, 1, 200], 'your line');

@@ -81,7 +81,7 @@ export default {
 
   start: () => ({ path: [], wrong: 0 }),
   result: g => g.won ? `Linked in ${g.links}` : 'Not linked',
-  share: g => g.won ? `${g.links} links ✅` : 'not linked ❌',
+  share: g => g.won ? `${g.links - 1} players ✅` : 'not linked ❌', // the players they named: one fewer than the links
   points,
 
   play({ puzzle: z, state: g, players, ui }) {
