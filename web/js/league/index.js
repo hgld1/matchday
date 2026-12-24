@@ -154,7 +154,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     return shown.map((p, i) => { const gap = i ? p.place - shown[i - 1].place - 1 : 0; return `${gap ? `<p class="unseen">${num(gap)} more players</p>` : ''}${draw(p)}`; }).join('');
   };
   // What the tags mean in a table of this size.
-  const key = n => { const { up, down } = bands(n); return n < 2 ? '' : `With ${n} players, 1st place is champion${up ? `, ${up === 1 ? '2nd place gets' : `2nd to ${ordinal(up + 1)} get`} European football` : ''} and ${down === 1 ? 'last place is' : `the bottom ${down} are`} in the relegation zone. `; };
+  const key = n => { const { title, europe, down } = bands(n), places = (from, count, one, many) => count ? `, ${ordinal(from)}${count > 1 ? ` to ${ordinal(from + count - 1)} ${many}` : ` ${one}`}` : ''; return n < 2 ? '' : `With ${n} players, 1st place is champion${places(2, title, 'is a title contender', 'are title contenders')}${places(2 + title, europe, 'gets European football', 'get European football')} and ${down === 1 ? 'last place is' : `the bottom ${down} are`} in the relegation zone. `; };
   const LEVEL = "If two people are level, the best single game decides.";
   const RULE = "Every point from every finished game counts, so it pays to play each day. If two people are level, whoever has played fewer days is ahead.";
   // The links along the top: everyone, then each friends' table, then a switch between today and all time.

@@ -66,7 +66,7 @@ export default {
       : `<div class="find"><label for="guess">Your player</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div><p id="say" role="status" class="soft"></p>
         <div class="acts"><button id="ok" disabled>Submit answer</button><button class="alt" id="pass">Pass</button></div>`}`);
     if (a) {
-      ui.$('#on').onclick = () => { g.seen++; if (g.seen === 5) { g.end = 1; g.pts = pts; } ui.save(); ui.redraw(); ui.top(); ui.$('#guess')?.focus(); };
+      ui.$('#on').onclick = () => { g.seen++; if (g.seen === 5) { g.end = 1; g.pts = pts; } ui.save(); ui.redraw(); ui.top(); ui.type(); };
       return;
     }
     const send = p => { g.got.push(p ? { n: p.n, m: marks(p, q) } : { n: '', m: [0, 0, 0] }); ui.save(); ui.redraw(); ui.$('.tower').classList.add('new'); ui.$('.clue').classList.add('timed'); if (p && sum(marks(p, q)) === 3) ui.after(1900, ui.confetti); };

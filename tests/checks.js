@@ -82,11 +82,11 @@ export function checkTable() {
   same([soFar([tie('a', 50, 50), tie('b', 40, 60)], 'a').place, soFar([tie('a', 50, 50), tie('b', 40, 60)], 'b').place], [2, 1], 'place so far when level');
   // tags: the real league's shape at 20, and sensible at every size
   const row = n => Array.from({ length: n }, (_, i) => zone(i + 1, n)), rank = Object.keys(ZONES);
-  same([row(0), row(1), row(2), row(3), row(4)], [[], [null], ['champions', 'relegation'], ['champions', 'europe', 'relegation'], ['champions', 'europe', 'midtable', 'relegation']], 'tags in tiny tables');
-  same([bands(20), row(20).filter(z => z === 'midtable').length], [{ up: 6, down: 3 }, 10], 'tags for 20');
-  for (let n = 2; n <= 1000; n++) { const z = row(n); if (z.filter(x => x === 'champions').length !== 1 || z[0] !== 'champions' || z[n - 1] !== 'relegation' || z.some((x, i) => i && rank.indexOf(x) < rank.indexOf(z[i - 1])) || (n > 3 && new Set(z).size !== 4)) throw Error(`table: tags are wrong for ${n} players`); }
+  same([row(0), row(1), row(2), row(3), row(4)], [[], [null], ['champions', 'relegation'], ['champions', 'contenders', 'relegation'], ['champions', 'contenders', 'europe', 'relegation']], 'tags in tiny tables');
+  same([bands(20), row(20).filter(z => z === 'midtable').length], [{ title: 3, europe: 3, down: 3 }, 10], 'tags for 20');
+  for (let n = 2; n <= 1000; n++) { const z = row(n); if (z.filter(x => x === 'champions').length !== 1 || z[0] !== 'champions' || z[n - 1] !== 'relegation' || z.some((x, i) => i && rank.indexOf(x) < rank.indexOf(z[i - 1])) || (n > 3 && new Set(z).size !== Math.min(n, 5))) throw Error(`table: tags are wrong for ${n} players`); }
   const ever = (uid, club, total, days) => ({ uid, name: uid, club, total, days }), e = standings([ever('a', 'Leeds', 900, 3), ever('b', 'Leeds', 100, 1), ever('c', 'Arsenal', 900, 2), ever('d', 'Neutral', 50, 1)], 'a', true);
-  same([e.people.map(x => x.uid), e.clubs.map(c => [c.club, c.average]), e.me.place, e.me.zone], [['c', 'a', 'b', 'd'], [['Arsenal', 450], ['Leeds', 250]], 2, 'europe'], 'the all-time table');
+  same([e.people.map(x => x.uid), e.clubs.map(c => [c.club, c.average]), e.me.place, e.me.zone], [['c', 'a', 'b', 'd'], [['Arsenal', 450], ['Leeds', 250]], 2, 'contenders'], 'the all-time table');
   same(verdict(e, true), 'Leeds fans have less ball knowledge than everyone else.', 'the all-time verdict');
   const code = newCode();
   same([readCode(code), readCode(' abcd-2345 '), readCode('Join us: https://x.github.io/#join=ABCD2345')], [code, 'ABCD2345', 'ABCD2345'], 'invite codes');

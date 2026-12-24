@@ -86,7 +86,7 @@ export default {
         ${everything(q, i, a.n)}
         <button id="on">${i < z.length - 1 ? 'Next question' : 'See your score'}</button>`);
       openLists(ui, z);
-      ui.$('#on').onclick = () => { g.seen++; if (g.seen === z.length) { g.end = 1; g.total = total(g); } ui.save(); ui.redraw(); ui.top(); ui.$('#guess')?.focus({ preventScroll: true }); };
+      ui.$('#on').onclick = () => { g.seen++; if (g.seen === z.length) { g.end = 1; g.total = total(g); } ui.save(); ui.redraw(); ui.top(); ui.type(); };
       return;
     }
     ui.screen(stats, `<p class="rule">Your points are the number of fans in 1,000 who'd give the same answer, so go for one that's right but forgotten. A wrong answer costs ${num(OUT)}.</p>${PL_ONLY}

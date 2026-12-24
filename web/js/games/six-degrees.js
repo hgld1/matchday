@@ -105,7 +105,7 @@ export default {
       ${left ? `<div class="find"><label for="guess">Who played with ${esc(end.n)}?</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div>` : ''}
       <p id="say" aria-live="assertive" class="wrong">${esc(g.say || '')}</p>
       <div class="acts">${left ? '<button id="ok" disabled>Add player</button>' : ''}${path.length > 1 ? '<button class="alt" id="undo">Undo last player</button>' : ''}<button class="alt" id="quit">Give up</button></div>`);
-    const again = () => { ui.save(); ui.redraw(); ui.$('#guess')?.focus({ preventScroll: true }); };
+    const again = () => { ui.save(); ui.redraw(); ui.type(true); };
     const finish = won => { g.end = 1; g.won = won ? 1 : 0; g.links = path.length; delete g.say; ui.save(); ui.redraw(); ui.top();
       const r = ui.$('.route');
       if (won) { // the ball is passed down the chain, player to player

@@ -1,8 +1,8 @@
 // Visitor counts, using Google Analytics. Nothing is loaded from it and no cookie is set until someone presses Allow.
 // Set ID to '' to switch it all off, banner included. docs/analytics.md says where to find the numbers.
 const ID = 'G-4XESRGPYQ9';
-// Who to write to about privacy. The privacy page shows this once it's filled in.
-export const CONTACT = '';
+// Who to write to about privacy. The privacy page shows this. OVH forwards it to the owner's own inbox.
+export const CONTACT = 'hello@ball-knowledge.pl';
 
 const KEY = 'topbins:analytics', local = ['localhost', '127.0.0.1'].includes(location.hostname);
 // On this computer it stays off. Add ?analytics to the address to try the banner: events are listed in window.dataLayer and go nowhere.

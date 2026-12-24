@@ -10,6 +10,7 @@ import games from './games/index.js';
 import { startLeague } from "./league/index.js";
 import { streaks } from "./league/standings.js";
 import { screen, track } from './analytics.js';
+import { touch } from './search.js';
 import { privacy } from './privacy.js';
 
 const app = document.getElementById('app'), $ = q => app.querySelector(q), $$ = q => [...app.querySelectorAll(q)];
@@ -58,6 +59,7 @@ const uiFor = game => ({
   },
   row: (club, name, sub, right) => `<div class="row">${shirt(club)}<div><h3>${esc(name)}</h3><p>${esc(sub)}</p></div>${right}</div>`,
   screen(stats, html) {
+    document.body.classList.remove('typing');
     app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>${game.name}</h1>${stats.map(([l, v]) => `<div><b>${v}</b>${l}</div>`).join('')}</header><main class="panel">${html}</main></div>`;
   },
   ending() {
@@ -67,7 +69,10 @@ const uiFor = game => ({
   },
   redraw: () => play(game),
   // An answer the records can't settle costs nothing. The box is cleared for another try.
-  unsure(what) { $('#say').textContent = `Our records can't settle whether ${what}, so that one is on us. Try another.`; const i = $('#guess'); i.value = ''; i.oninput(); i.focus(); },
+  unsure(what) { $('#say').textContent = `Our records can't settle whether ${what}, so that one is on us. Try another.`; const i = $('#guess'); i.value = ''; i.oninput(); this.type(); },
+  // Puts the cursor in the answer box. Not on a phone, where the keyboard would cover the question before it's been read:
+  // there the box is only brought into view, if near is set.
+  type(near) { const i = $('#guess'); if (!i) return; if (!touch) i.focus({ preventScroll: true }); else if (near) i.closest('.find').scrollIntoView({ block: 'center' }); },
   top: () => scrollTo(0, 0),
   // Runs fn after a pause, unless the player has moved to another screen by then.
   after(ms, fn) { const v = visit; setTimeout(() => v === visit && fn(), calm ? 0 : ms); },
@@ -139,7 +144,7 @@ const TITLES = { privacy: 'Privacy', account: 'Account', table: 'Leaderboard', f
 function privacyPage() { app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>Privacy</h1></header><main class="panel">${privacy()}</main></div>`; }
 addEventListener('consent', () => { if (location.hash === '#privacy') privacyPage(); });
 const show = () => {
-  visit++; document.querySelector(".confetti")?.remove();
+  visit++; document.querySelector(".confetti")?.remove(); document.body.classList.remove('typing');
   const [at, code, view] = location.hash.slice(1).split('='), g = games.find(x => x.id === at); // "#join=ABCD2345" opens the join screen with that code
   g ? play(g) : at === 'privacy' ? privacyPage() : (league?.screens[at] || home)(code, view);
   const title = g?.name || TITLES[at];

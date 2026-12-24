@@ -39,12 +39,17 @@ export function streaks(days, today) {
   return { now: back(set.has(today) ? today : step(today, -1)), best: Math.max(0, ...[...set].filter(d => !set.has(step(d, 1))).map(back)), days: set.size };
 }
 
-// The parts of a table, named after the league's. With 20 people they match it: 1 champion, 2nd to 7th in Europe, 3 going down.
-export const ZONES = { champions: 'Champions', europe: 'European football', midtable: 'Mid-table', relegation: 'Relegation zone' };
-export const bands = n => ({ up: n < 3 ? 0 : Math.max(1, Math.round(n * .3)), down: n < 2 ? 0 : Math.max(1, Math.round(n * .15)) });
+// The parts of a table, named after the league's. With 20 people: 1 champion, 2nd to 4th title contenders, 5th to 7th in Europe, 3 going down.
+export const ZONES = { champions: 'Champions', contenders: 'Title contenders', europe: 'European football', midtable: 'Mid-table', relegation: 'Relegation zone' };
+// How many people get each tag, not counting the champion. Whoever is left is mid-table.
+export const bands = n => {
+  const few = Math.max(1, Math.round(n * .15));
+  return { title: n < 3 ? 0 : few, europe: n < 4 ? 0 : Math.max(1, Math.round(n * .3) - few), down: n < 2 ? 0 : few };
+};
 export function zone(place, n) {
-  const { up, down } = bands(n);
-  return n < 2 ? null : place === 1 ? 'champions' : place > n - down ? 'relegation' : place <= 1 + up ? 'europe' : 'midtable';
+  if (n < 2) return null;
+  const { title, europe, down } = bands(n);
+  return place === 1 ? 'champions' : place > n - down ? 'relegation' : place <= 1 + title ? 'contenders' : place <= 1 + title + europe ? 'europe' : 'midtable';
 }
 
 // Who is ahead when two people are level, so there is only ever one champion. For a day: the best single game, then the next
