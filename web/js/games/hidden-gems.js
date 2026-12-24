@@ -1,4 +1,4 @@
-import { rng, sum, num, esc, fold } from '../lib.js';
+import { rng, sum, num, esc, fold, PL_ONLY } from '../lib.js';
 import { gem, goal } from '../pixels.js';
 import { search } from '../search.js';
 import { ROUNDS, question, clubOf } from '../trivia.js';
@@ -36,7 +36,7 @@ function openLists(ui, z) {
 
 export default {
   id: 'hidden-gems', version: 1, name: 'Hidden gems',
-  blurb: 'Find right answers nobody else would think of.',
+  blurb: 'Find Premier League answers nobody else would think of.',
   art: gem,
 
   make(day, players, trivia) {
@@ -80,7 +80,7 @@ export default {
       const sure = q.answers.filter(x => x.sure), low = sure.slice(0, 3), high = sure.slice(-3).reverse().filter(x => !low.includes(x)), k = tier(a, bestOf(q).fans), hit = q.answers.find(x => a.ok && x.n === a.n);
       ui.screen(stats, `<h2>${esc(q.ask)}</h2>
         <div class="tower" aria-live="polite">${goal(k)}<p class="call ${k}">${TIERS[k][0]}</p><div class="track"><i style="width:${a.fans / 10}%"></i></div><h2>${a.ok ? `${esc(a.n)}: ${num(a.fans)}` : a.n ? `${esc(a.n)} is wrong` : 'Passed'}</h2>
-        <p>${a.ok && a.fans <= bestOf(q).fans ? "There wasn't a better answer." : TIERS[k][2]}${hit ? ` ${esc(hit.fact())}` : ''}</p></div>
+        <p>${a.ok && a.fans <= bestOf(q).fans ? "There wasn't a better answer." : TIERS[k][2]}${hit ? ` ${esc(hit.fact())}` : a.n ? ' Only Premier League games since 1992 count.' : ''}</p></div>
         <h3>The best answers</h3><div class="rows reveal">${low.map(x => row(q, x)).join('')}</div>
         ${high.length ? `<h3>The obvious ones</h3><div class="rows">${high.map(x => row(q, x)).join('')}</div>` : ''}
         ${everything(q, i, a.n)}
@@ -89,7 +89,7 @@ export default {
       ui.$('#on').onclick = () => { g.seen++; if (g.seen === z.length) { g.end = 1; g.total = total(g); } ui.save(); ui.redraw(); ui.top(); ui.$('#guess')?.focus({ preventScroll: true }); };
       return;
     }
-    ui.screen(stats, `<p class="rule">Your points are the number of fans in 1,000 who'd give the same answer, so go for one that's right but forgotten. A wrong answer costs ${num(OUT)}.</p>
+    ui.screen(stats, `<p class="rule">Your points are the number of fans in 1,000 who'd give the same answer, so go for one that's right but forgotten. A wrong answer costs ${num(OUT)}.</p>${PL_ONLY}
       <h2 class="ask">${esc(q.ask)}</h2>
       <div class="find"><label for="guess">Your ${NOUN[q.kind]}</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div>
       <div class="acts"><button id="ok" disabled>Submit answer</button><button class="alt" id="pass">Pass</button></div>

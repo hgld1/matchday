@@ -2,9 +2,10 @@ import { rng, take, sum, num, esc, main, clubs } from '../lib.js';
 import { coin } from '../pixels.js';
 
 const MULT = [1, 2, 3, 5, 10];
-// The target is this share of the best possible total. At .75 about one random order in four reaches it. Lower is easier.
-const SHARE = .75;
+// How many of the 120 ways to bank the multipliers reach the target. Higher is easier.
+const HITS = 30;
 const perms = a => a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(q => [x, ...q]));
+const totals = z => perms(MULT).map(m => total(z, m)).sort((a, b) => b - a); // every possible total, best first
 const total = (z, picks) => sum(picks.map((m, i) => m * z.five[i].G));
 
 export default {
@@ -14,18 +15,21 @@ export default {
 
   make(day, players) {
     const r = rng(day + 'banker2'), pool = players.slice(0, 900).filter(p => p.G >= 8 && !p.p.includes('GK'));
-    let five;
+    let five, all;
     do {
       five = [];
       while (five.length < 5) { const p = take(r, pool); if (!five.includes(p)) five.push(p); }
-    } while (new Set(five.map(p => p.G)).size < 5 || Math.max(...five.map(p => p.G)) < 60);
-    const best = Math.max(...perms(MULT).map(m => total({ five }, m))), up = [...five].sort((a, b) => a.G - b.G);
-    return { five, target: Math.floor(best * SHARE / 5) * 5, best, ideal: five.map(p => MULT[up.indexOf(p)]) };
+      all = totals({ five });
+      // the last total to reach the target has to beat the next one, or more than HITS would get there
+    } while (new Set(five.map(p => p.G)).size < 5 || Math.max(...five.map(p => p.G)) < 60 || all[HITS - 1] === all[HITS]);
+    const up = [...five].sort((a, b) => a.G - b.G);
+    return { five, target: all[HITS - 1], best: all[0], ideal: five.map(p => MULT[up.indexOf(p)]) };
   },
   check(z) {
     if (new Set(z.five.map(p => p.n)).size !== 5) throw Error('repeated player');
     if (total(z, z.ideal) !== z.best) throw Error('best combination does not give the best total');
-    if (z.target >= z.best) throw Error('target too high');
+    const hits = totals(z).filter(t => t >= z.target).length;
+    if (hits !== HITS) throw Error(`${hits} combinations reach the target, not ${HITS}`);
   },
 
   start: () => ({ picks: [] }),
@@ -33,7 +37,8 @@ export default {
   share: g => (g.total >= g.target ? '✅ ' : '❌ ') + g.total + '/' + g.target,
   points: g => Math.min(100, g.total / (g.best || g.target) * 100),
 
-  play({ puzzle: z, state: g, ui }) {
+  play({ puzzle, state: g, ui }) {
+    const z = g.end ? { ...puzzle, target: g.target } : puzzle; // a finished game keeps the target it was played with
     const n = g.picks.length, score = total(z, g.picks), order = [0, 1, 2, 3, 4].sort((a, b) => g.picks[a] - g.picks[b]); // lowest multiplier first
     const stats = [['Target', num(z.target)], g.end ? ['Total', num(score)] : ['Banked', `${n}/5`]];
     if (g.end) {
@@ -48,7 +53,7 @@ export default {
     }
     const p = z.five[n], left = 4 - n;
 
-    ui.screen(stats, `<p class="rule">Bank a multiplier on each player's Premier League career goals. Your first tap counts, you won't know who's next, and the goals stay hidden until the end.</p>
+    ui.screen(stats, `<p class="rule">Bank a multiplier on each player's Premier League career goals. Your first tap counts, you won't know who's next, and the goals stay hidden until the end. Only ${HITS} of the 120 possible combinations reach the target.</p>
       <div class="star">${ui.shirt(main(p))}<div><p class="soft">Player ${n + 1} of 5</p><h2>${esc(p.n)}</h2><p>${esc(clubs(p))}</p></div></div>
       <div class="mult" role="group" aria-label="Choose a multiplier">${MULT.map(m => `<button data-m="${m}" aria-pressed="false" ${g.picks.includes(m) ? 'disabled' : ''}>×${m}</button>`).join('')}</div>
       <p id="bank" class="bank" role="status">Tap a multiplier to bank it</p>

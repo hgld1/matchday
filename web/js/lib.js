@@ -1,5 +1,7 @@
 // Small helpers with no page or browser dependencies, so tests can use them too.
 export const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// Shown in the games where people name clubs and teammates from memory.
+export const PL_ONLY = '<p class="only"><b>Premier League only.</b> Games since 1992 count. Cups, lower divisions, leagues abroad and international games don\'t.</p>';
 export const num = n => n.toLocaleString('en-GB');
 export const sum = a => a.reduce((x, y) => x + y, 0);
 export const ordinal = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');

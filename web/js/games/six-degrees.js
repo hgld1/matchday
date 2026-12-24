@@ -1,4 +1,4 @@
-import { rng, take, esc } from '../lib.js';
+import { rng, take, esc, PL_ONLY } from '../lib.js';
 import { season } from '../facts.js';
 import { chain } from '../pixels.js';
 import { search } from '../search.js';
@@ -56,7 +56,7 @@ const points = g => g.won ? Math.max(10, Math.min(100, 100 - 15 * (g.links - PAR
 
 export default {
   id: 'six-degrees', version: 1, name: 'Six degrees',
-  blurb: 'Link two players through their teammates.',
+  blurb: 'Link two players through their Premier League teammates.',
   art: chain,
 
   make(day, players) {
@@ -99,7 +99,7 @@ export default {
       return;
     }
     const left = MAX - path.length; // links still available after the next one
-    ui.screen(stats, `<p class="rule">Get from ${esc(z.a.n)} to ${esc(z.b.n)}. Each player you name must have been at the same club as the one before, in the same Premier League season. The shortest route is ${PAR} links.</p>
+    ui.screen(stats, `<p class="rule">Get from ${esc(z.a.n)} to ${esc(z.b.n)}. Each player you name must have been at the same club as the one before, in the same Premier League season. The shortest route is ${PAR} links.</p>${PL_ONLY}
       <ol class="route">${path.map((p, i) => (i ? link(path[i - 1], p) : '') + node(p, (i ? '' : 'from') + (i === path.length - 1 ? ' here' : ''), i === path.length - 1 ? spells(p) : '')).join('')}
         <li class="gap">${left ? `Up to ${left} more player${left > 1 ? 's' : ''} in between` : 'No links left. Undo a step to try another way.'}</li>${node(z.b, 'to', spells(z.b))}</ol>
       ${left ? `<div class="find"><label for="guess">Who played with ${esc(end.n)}?</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div>` : ''}
@@ -117,7 +117,7 @@ export default {
       const l = link2(end, p);
       if (l && !l.sure) { g.say = `Our records can't settle whether ${p.n} and ${end.n} were at ${l.club} together, so that's not a miss. Try another.`; return again(); }
       if (!l) {
-        g.wrong++; g.say = `${p.n} and ${end.n} weren't at the same club in the same season, so that's a miss.`;
+        g.wrong++; g.say = `${p.n} and ${end.n} weren't at the same club in the same Premier League season, so that's a miss.`;
         if (g.wrong >= STRIKES) return finish(false);
         again(); ui.$('.find').classList.add('missed'); ui.$('.bug div:last-child').classList.add('missed');
         return;

@@ -27,7 +27,7 @@ Edit, then commit and push in GitHub Desktop. If the tests fail, the live site s
 | Trivia questions, and how fan numbers are estimated | `web/js/trivia.js` |
 | The fact shown beside each trivia answer | `web/js/facts.js` |
 | Worldie, Top bins, Tidy finish, Tap-in, Skied it | top of `web/js/games/hidden-gems.js` |
-| Banker's target, as a share of the best possible total | `SHARE` at the top of `web/js/games/banker.js` |
+| How many of Banker's 120 combinations reach the target | `HITS` at the top of `web/js/games/banker.js` |
 | How good each player is, from Free agent to Legendary, and the reason shown | `tools/rate.pl` (the grade lines are `@CUT`), then release the data again |
 | Which players can be signed | `web/js/calibre.js` |
 | Five-a-side signings, ratings and grade names (Free agent to Legendary) | `web/js/team.js` |

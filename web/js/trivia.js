@@ -75,14 +75,14 @@ export const ROUNDS = [
   },
   { // squads
     open: [
-      (r, t, ps) => { const nat = take(r, nats(ps, 20)), c = take(r, t.clubs).n; return player(t, `Name a player from ${from(nat)} who played for ${c}.`, ps.filter(p => p.c === nat && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.c === nat && maybeAt(p, c))); },
-      (r, t, ps) => { const c = take(r, t.clubs).n; return player(t, `Name a goalkeeper who played for ${c}.`, ps.filter(p => p.p[0] === 'GK' && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.p[0] === 'GK' && maybeAt(p, c))); },
+      (r, t, ps) => { const nat = take(r, nats(ps, 20)), c = take(r, t.clubs).n; return player(t, `Name a player from ${from(nat)} who played for ${c} in the ${PL}.`, ps.filter(p => p.c === nat && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.c === nat && maybeAt(p, c))); },
+      (r, t, ps) => { const c = take(r, t.clubs).n; return player(t, `Name a goalkeeper who played for ${c} in the ${PL}.`, ps.filter(p => p.p[0] === 'GK' && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.p[0] === 'GK' && maybeAt(p, c))); },
     ],
   },
   { // two clubs
     open: [(r, t, ps) => {
       const a = take(r, t.clubs).n, b = take(r, t.clubs).n;
-      return a !== b && player(t, `Name a player who played for both ${a} and ${b}.`, ps.filter(p => appsFor(p, a) && appsFor(p, b)), p => say.atClubs(p, [a, b]), p => closeness(Math.min(appsFor(p, a), appsFor(p, b))), p => proven(p, a) && proven(p, b),
+      return a !== b && player(t, `Name a player who played for both ${a} and ${b} in the ${PL}.`, ps.filter(p => appsFor(p, a) && appsFor(p, b)), p => say.atClubs(p, [a, b]), p => closeness(Math.min(appsFor(p, a), appsFor(p, b))), p => proven(p, a) && proven(p, b),
         ps.filter(p => (maybeAt(p, a) && (maybeAt(p, b) || appsFor(p, b))) || (maybeAt(p, b) && appsFor(p, a))));
     }],
   },
