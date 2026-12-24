@@ -7,7 +7,7 @@ Button names in Firebase change now and then, so look for the nearest match.
 1. **Create the project.** Go to console.firebase.google.com, create a project called `matchday`, and turn off Google Analytics if asked. Stay on the free Spark plan.
 2. **Register the site.** On the project overview page, click the **Web** icon (`</>`), enter the nickname `matchday`, leave Firebase Hosting unticked, and click **Register app**. Firebase shows a block starting `const firebaseConfig = {`. Keep that page open.
 3. **Choose the log-in methods.** Open **Authentication**, click **Get started**, then the **Sign-in method** tab. Enable **Google**, then **Email/Password**.
-4. **Allow your address.** In **Authentication > Settings > Authorized domains**, add `<username>.github.io`, without `https://` or `/matchday`.
+4. **Allow your address.** In **Authentication > Settings > Authorized domains**, add `<username>.github.io`, without `https://` or `/matchday`. If the site has its own address, add that too.
 5. **Create the database.** Open **Firestore Database**, click **Create database**, choose the Standard edition, a location near your players (London is `europe-west2`) and **production mode**.
 6. **Add the rules.** In Firestore's **Rules** tab, delete what's there, paste everything from `firebase/firestore.rules`, and click **Publish**. Don't skip this: the rules protect people's data.
 7. **Connect the site.** In `web/js/league/config.js`, replace `null` with the block from step 2, so it reads `export default { apiKey: "...", ... };`. Commit and push in GitHub Desktop.

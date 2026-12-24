@@ -31,7 +31,7 @@ const streak = () => { const n = streaks(localDays(), day).now; return league?.s
 const shareText = () => { const team = pickTeam(day, pools, results().map(r => r[1])); return ["PL Matchday: Ball Knowledge, " + now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
   ...games.filter(g => stateOf(g)?.end).map(g => g.name + ' ' + g.share(stateOf(g))),
   ...(team.length ? [`My five-a-side: ${teamRating(team)}, ${teamGrade(teamRating(team))}`, ...team.map((t, i) => `${["GK", "DEF", "MID", "FWD", "FWD"][i]} ${t.p.n} ${t.rating}, ${grade(t.rating).name} (${results()[i][0].name})`)] : []),
-  ...(location.hostname.endsWith('.github.io') ? [location.origin + location.pathname] : [])].join("\n"); };
+  ...(['localhost', '127.0.0.1'].includes(location.hostname) ? [] : [location.origin + location.pathname])].join("\n"); };
 
 /* ---------- what each game can use to draw itself ---------- */
 // A short burst of confetti in broadcast colours, for wins only.
