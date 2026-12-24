@@ -6,6 +6,14 @@ const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
 export async function connect(config) {
   const [{ initializeApp }, A, F] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(`${SDK}${m}.js`)));
   const app = initializeApp(config), auth = A.getAuth(app), db = F.getFirestore(app);
+  const table = code => F.doc(db, 'tables', code), person = p => ({ name: p.name, club: p.club });
+  const tables = async () => (await F.getDocs(F.query(F.collection(db, 'tables'), F.where('uids', 'array-contains', me())))).docs.map(d => ({ ...d.data(), code: d.id }));
+  // the last person to leave takes the table with them
+  const leave = async code => {
+    const t = (await F.getDoc(table(code))).data(), id = me();
+    if (!t?.uids.includes(id)) return;
+    await (t.uids.length === 1 ? F.deleteDoc(table(code)) : F.updateDoc(table(code), { uids: F.arrayRemove(id), [`people.${id}`]: F.deleteField() }));
+  };
   const profile = id => F.doc(db, 'profiles', id), me = () => auth.currentUser.uid;
   return {
     onUser: fn => A.onAuthStateChanged(auth, u => fn(u ? u.uid : null)),
@@ -24,7 +32,15 @@ export async function connect(config) {
     table: async day => (await F.getDocs(F.query(F.collection(db, 'scores'), F.where('day', '==', day), F.limit(1000)))).docs.map(d => d.data()),
     // every day this person has played
     history: async () => (await F.getDocs(F.query(F.collection(db, 'scores'), F.where('uid', '==', me())))).docs.map(d => d.data()),
+    // Friends' tables: {name, uids: [everyone in it, oldest first], people: {uid: {name, club}}}, stored under its invite code.
+    tables, leaveTable: leave,
+    getTable: async code => { const t = (await F.getDoc(table(code))).data(); return t ? { ...t, code } : null; },
+    createTable: (code, name, p) => F.setDoc(table(code), { name, uids: [me()], people: { [me()]: person(p) } }),
+    joinTable: (code, p) => F.updateDoc(table(code), { uids: F.arrayUnion(me()), [`people.${me()}`]: person(p) }),
+    // puts a new nickname or club on every table this person is in
+    renameIn: async p => { await Promise.all((await tables()).map(t => F.updateDoc(table(t.code), { [`people.${me()}`]: person(p) }))); },
     async remove() {
+      for (const t of await tables()) await leave(t.code);
       const mine = await F.getDocs(F.query(F.collection(db, 'scores'), F.where('uid', '==', me())));
       await Promise.all(mine.docs.map(d => F.deleteDoc(d.ref)));
       await F.deleteDoc(profile(me()));

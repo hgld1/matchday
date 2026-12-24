@@ -2,6 +2,7 @@
 import { esc, ordinal } from '../lib.js';
 import { kit, shirt } from '../shirts.js';
 import { standings, verdict, gameRank, soFar, streaks } from "./standings.js";
+import { MAX_TABLES, MAX_PLAYERS, newCode, readCode, friendTable } from './friends.js';
 import config from './config.js';
 
 const sample = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('sample');
@@ -24,7 +25,7 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   if (!config && !sample) return null;
   const api = await (sample ? import('./sample.js').then(m => m.connect()) : import('./firebase.js').then(m => m.connect(config)));
   const $ = q => app.querySelector(q), MAX = games.length * 100;
-  let uid, profile = null, cached = null, past = {}, queue = Promise.resolve();
+  let uid, profile = null, cached = null, groups = null, past = {}, queue = Promise.resolve();
 
   const done = () => results().length === games.length;
   const missing = () => games.filter(g => !results().some(([d]) => d === g));
@@ -57,6 +58,15 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     addToday(cached.list);
     return cached.list;
   };
+  // the friends' tables this person is in
+  const tables = async () => {
+    if (!groups || Date.now() - groups.at > 180000) groups = { at: Date.now(), list: await api.tables() };
+    return groups.list;
+  };
+  // An invite is remembered while someone logs in or makes an account, and forgotten once they've answered it.
+  const INVITE = 'topbins:invite';
+  const invite = { get: () => { try { return sessionStorage.getItem(INVITE); } catch { return null; } }, set: c => { try { c ? sessionStorage.setItem(INVITE, c) : sessionStorage.removeItem(INVITE); } catch {} } };
+  const goTo = at => location.hash === '#' + at ? refresh() : location.hash = at;
   // Your record, on the account page. The average and best day only count days when every game was finished.
   const record = () => {
     const r = myRun(), full = Object.values(past).filter(([, n]) => n === games.length).map(([t]) => t), many = n => `${n} day${n === 1 ? '' : 's'}`;
@@ -69,8 +79,8 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   // Runs a button's job with the button disabled, and shows what went wrong if it fails.
   const run = async (button, job) => { button.disabled = true; say(''); try { await job(); } catch (e) { if (!quiet(e)) say(explain(e)); } button.disabled = false; };
 
-  function logIn(joining = false) {
-    frame(joining ? 'Create account' : 'Log in', `<p class="rule">Log in to compare your score with today's other players, and see whether your club's fans know their football.</p>
+  function logIn(joining = !!invite.get()) {
+    frame(joining ? 'Create account' : 'Log in', `${invite.get() ? `<h2>You're invited to a friends' table</h2><p class="rule">You need an account to join. An email and password will do, then pick a nickname and club.</p>` : `<p class="rule">Log in to compare your score with today's other players, and see whether your club's fans know their football.</p>`}
       <button id="google">Continue with Google</button><p class="or">or use an email and password</p>
       <form id="form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required></label>
         <label>Password<input type="password" name="password" autocomplete="${joining ? 'new-password' : 'current-password'}" minlength="6" required></label>
@@ -97,8 +107,9 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
       if (name.length < 2) return say('Use a nickname of at least 2 letters.');
       const next = { name, club: form.club.value };
       await api.setProfile(next); profile = next; await submit();
+      await api.renameIn(next).catch(e => console.error(e)); groups = null;
       await loadPast().catch(e => console.error(e));
-      location.hash = done() ? "table" : "home";
+      goTo(invite.get() ? 'join=' + invite.get() : done() ? 'table' : 'home');
     }); };
     if (!profile) return;
     $('#out').onclick = e => run(e.target, api.logOut);
@@ -108,37 +119,115 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     };
   }
 
+  /* ---------- tables ---------- */
+  const full = all => all.filter(p => games.every(g => g.id in p.games));
+  const row = (place, club, title, sub, value, isMe, more) => { const inner = `<b>${place}</b>${shirt(club)}<div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div><div class="num">${value}</div>`, cls = `row place${isMe ? " me" : ""}`; return more ? `<details><summary class="${cls}">${inner}</summary>${more}</details>` : `<div class="${cls}">${inner}</div>`; };
+  // Someone who has finished every game. Tapping them opens their five-a-side team.
+  const person = (p, note = '') => { const t = pitch(p.order.filter(id => games.some(g => g.id === id)).map(id => [games.find(g => g.id === id), p.games[id]])); return row(p.place, p.club, p.name, `Five-a-side: ${t.rating}, ${t.grade}${note}`, p.total, p.uid === uid, `${t.html}<p class="soft">${games.map(g => `${g.name} ${p.games[g.id]}`).join(", ")}</p>`); };
+  // The links along the top: everyone, then each friends' table.
+  const tabs = (list, at) => { const tab = (to, name) => `<a href="#${to}"${to === at ? ' aria-current="page"' : ''}>${esc(name)}</a>`; return `<nav class="tabs" aria-label="Tables">${tab('table', 'Everyone')}${list.map(t => tab('friends=' + t.code, t.name)).join('')}${tab('friends', list.length ? 'My tables' : "Friends' tables")}</nav>`; };
+  // Shows a loading line, then runs job(). draw() does nothing if the player has moved to another screen meanwhile.
+  async function load(title, job) {
+    frame(title, '<p>Loading…</p>');
+    const here = $('main'), draw = (t, html) => here.isConnected && (frame(t, html), true);
+    try { await job(draw); } catch (e) { draw(title, `<p class="wrong">${explain(e)}</p>`); }
+  }
+
+  // The list of someone's friends' tables, with forms to start or join one.
+  const friends = () => load("Friends' tables", async draw => {
+    await submit();
+    const list = await tables(), all = list.length ? await scores() : [], spare = MAX_TABLES - list.length;
+    const mine = t => { const { me, people } = friendTable(t, all, games.map(g => g.id), uid); return me ? `${ordinal(me.place)}<small>of ${people.length}</small>` : ''; };
+    if (!draw("Friends' tables", `${tabs(list, 'friends')}
+      ${list.length ? `<div class="rows">${list.map(t => `<a class="row group" href="#friends=${t.code}"><div><h3>${esc(t.name)}</h3><p>${t.uids.length} player${t.uids.length === 1 ? '' : 's'}</p></div><div class="num">${mine(t)}</div></a>`).join('')}</div>` : '<p class="rule">Start a table, send the link to your friends, and see who comes out on top each day.</p>'}
+      ${spare ? `<form id="new" class="form"><label>Start a table<input name="name" maxlength="30" required autocomplete="off" placeholder="Name your table"></label><div class="acts"><button>Create table</button></div></form>
+        <form id="code" class="form"><label>Join a table<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Invite code or link"></label><div class="acts"><button class="alt">Join table</button></div></form>` : ''}
+      <p id="say" role="alert" class="wrong"></p>
+      <p class="soft">${spare ? `You can be in up to ${MAX_TABLES} tables at once.` : `You're in ${MAX_TABLES} tables, which is the most you can have. Leave one to start or join another.`}</p>`) || !spare) return;
+    $('#new').onsubmit = e => { e.preventDefault(); const f = e.target; run(f.querySelector('button'), async () => {
+      const name = f.name.value.trim().replace(/\s+/g, ' ');
+      if (name.length < 2) return say('Use a name of at least 2 letters.');
+      groups = null;
+      if ((await tables()).length >= MAX_TABLES) return friends(); // made one on another device meanwhile
+      const code = newCode();
+      await api.createTable(code, name, profile); groups = null; goTo('friends=' + code);
+    }); };
+    $('#code').onsubmit = e => { e.preventDefault(); const c = readCode(e.target.code.value); c ? goTo('join=' + c) : say('That isn\'t an invite code. It should be 8 letters and numbers.'); };
+  });
+
+  // One friends' table.
+  const group = code => load("Friends' table", async draw => {
+    await submit();
+    const list = await tables(), t = list.find(t => t.code === code);
+    if (!t) return goTo('friends');
+    const all = await scores(), { people, me, rest } = friendTable(t, all, games.map(g => g.id), uid), everyone = standings(full(all), uid).people, left = missing();
+    const overall = p => ordinal(everyone.find(o => o.uid === p.uid).place), link = `${location.origin}${location.pathname}${sample ? '?sample' : ''}#join=${code}`;
+    if (!draw("Friends' table", `${tabs(list, 'friends=' + code)}<h2 class="name">${esc(t.name)}</h2>
+      ${me ? `<p>${people.length === 1 ? `You're the first to finish today` : `You're ${ordinal(me.place)} of the ${people.length} who have finished today`}, and ${overall(me)} of ${everyone.length} overall.</p>`
+        : `<p>Finish today's games to get a place. Still to play: ${left.map(g => g.name).join(', ')}.</p><div class="acts"><button data-go="${left[0]?.id || 'home'}">Play ${left[0]?.name || ''}</button></div>`}
+      ${people.length ? `<div class="rows reveal">${people.map(p => person(p, `. ${overall(p)} overall`)).join('')}</div>` : ''}
+      ${rest.length ? `<section class="stack"><h2>${people.length ? 'Still to finish' : 'Nobody has finished yet'}</h2><div class="rows">${rest.map(p => { const n = p.games ? games.filter(g => g.id in p.games).length : 0; return row('', p.club, p.name, n ? `${n} of ${games.length} games played` : 'Not played today', n ? p.total : '', p.uid === uid); }).join('')}</div></section>` : ''}
+      <section class="stack"><h2>Invite friends</h2><p>Anyone with this link can join, so only share it with people you know.</p><p class="link-box">${esc(link)}</p><p class="soft">Or give them the code: <b>${code}</b></p>
+        <div class="acts"><button id="invite">Send invite</button><button class="alt" id="leave">Leave table</button></div><p id="say" role="alert" class="wrong"></p></section>`)) return;
+    $('#invite').onclick = async e => {
+      const text = `Join my table "${t.name}" on PL Matchday: Ball Knowledge`, b = e.target;
+      try { if (navigator.share) await navigator.share({ text, url: link }); else { await navigator.clipboard.writeText(`${text}: ${link}`); b.textContent = 'Invite copied'; } }
+      catch (err) { if (err.name !== 'AbortError') say('Copy the link above and send it to your friends.'); }
+    };
+    $('#leave').onclick = e => {
+      if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = t.uids.length === 1 ? 'Tap again to delete it' : 'Tap again to leave'; return; }
+      run(e.target, async () => { await api.leaveTable(code); groups = null; goTo('friends'); });
+    };
+  });
+
+  // Where an invite link leads, once logged in.
+  const join = raw => load('Join a table', async draw => {
+    const code = readCode(raw || ''), t = code && await api.getTable(code);
+    const no = why => { invite.set(null); draw('Join a table', `<p>${why}</p><div class="acts"><button data-go="friends">My tables</button></div>`); };
+    if (!t) return no('That invite doesn\'t lead to a table. Check the link, or ask your friend to send it again.');
+    if (t.uids.includes(uid)) { invite.set(null); groups = null; return goTo('friends=' + code); }
+    groups = null;
+    if ((await tables()).length >= MAX_TABLES) return no(`You're already in ${MAX_TABLES} tables, which is the most you can have. Leave one, then open the invite to "${esc(t.name)}" again.`);
+    if (t.uids.length >= MAX_PLAYERS) return no(`"${esc(t.name)}" is full. A table holds up to ${MAX_PLAYERS} players.`);
+    const names = t.uids.slice(0, 5).map(id => t.people[id].name), more = t.uids.length - names.length;
+    if (!draw('Join a table', `<h2 class="name">${esc(t.name)}</h2><p>${t.uids.length} player${t.uids.length === 1 ? '' : 's'}: ${names.map(esc).join(', ')}${more ? ` and ${more} more` : ''}.</p>
+      <p class="soft">They'll see your nickname, your club and your daily scores. You can leave at any time.</p>
+      <p id="say" role="alert" class="wrong"></p><div class="acts"><button id="yes">Join table</button><button class="alt" id="no">Not now</button></div>`)) return;
+    $('#yes').onclick = e => run(e.target, async () => { await api.joinTable(code, profile); invite.set(null); groups = null; goTo('friends=' + code); });
+    $('#no').onclick = () => { invite.set(null); goTo('home'); };
+  });
+
   async function table() {
     frame('Daily table', '<p>Loading today\'s scores…</p>');
     const here = $('main');
-    let s;
+    let s, list = [];
     let playing = 0;
-    try { await submit(); const all = await scores(), full = all.filter(p => games.every(g => g.id in p.games)); playing = all.length - full.length; s = standings(full, uid); }
+    try { await submit(); const all = await scores(), done = full(all); playing = all.length - done.length; s = standings(done, uid); list = await tables().catch(e => (console.error(e), [])); }
     catch (e) { if (here.isConnected) frame('Daily table', `<p class="wrong">${explain(e)}</p>`); return; }
     if (!here.isConnected) return; // moved to another screen while loading
     const { people, me, clubs, mine } = s, left = missing(), shown = people.slice(0, 20);
     if (me && !shown.includes(me)) shown.push(me);
-    const row = (place, club, title, sub, value, isMe, more) => { const inner = `<b>${place}</b>${shirt(club)}<div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div><div class="num">${value}</div>`, cls = `row place${isMe ? " me" : ""}`; return more ? `<details><summary class="${cls}">${inner}</summary>${more}</details>` : `<div class="${cls}">${inner}</div>`; };
-    const person = p => { const t = pitch(p.order.filter(id => games.some(g => g.id === id)).map(id => [games.find(g => g.id === id), p.games[id]])); return row(p.place, p.club, p.name, `Five-a-side: ${t.rating}, ${t.grade}`, p.total, p === me, `${t.html}<p class="soft">${games.map(g => `${g.name} ${p.games[g.id]}`).join(", ")}</p>`); };
-    frame('Daily table', `${me ? `<h2 class="result">${me.place === 1 ? 'Top of the table' : `${ordinal(me.place)} of ${people.length}`}</h2>
+    frame('Daily table', `${tabs(list, 'table')}${me ? `<h2 class="result">${me.place === 1 ? 'Top of the table' : `${ordinal(me.place)} of ${people.length}`}</h2>
         <p>You scored ${me.total} out of ${MAX}${people.length > 1 ? ` and beat ${s.beaten} of today's ${people.length - 1} other player${people.length === 2 ? '' : 's'}` : ''}.</p>`
       : `<h2>Finish today's games to join the table</h2><p>Still to play: ${left.map(g => g.name).join(', ')}.</p><div class="acts"><button data-go="${left[0]?.id || 'home'}">Play ${left[0]?.name || ''}</button></div>`}
       ${clubs.length ? `<section class="stack"><h2>Which fans have ball knowledge?</h2>${verdict(s) ? `<p>${esc(verdict(s))}</p>` : ''}
         <div class="rows reveal">${clubs.map(c => row(c.place, c.club, c.club, `${c.fans} fan${c.fans > 1 ? 's' : ''} today`, `${Math.round(c.average)}<small>average</small>`, mine === c)).join('')}</div></section>` : ''}
-      ${people.length ? `<section class="stack"><h2>Today's players</h2><p>Tap a player to see their five-a-side team.</p><div class="rows">${shown.map(person).join("")}</div></section>` : '<p>Nobody has finished today\'s games yet.</p>'}
+      ${people.length ? `<section class="stack"><h2>Today's players</h2><p>Tap a player to see their five-a-side team.</p><div class="rows">${shown.map(p => person(p)).join("")}</div></section>` : '<p>Nobody has finished today\'s games yet.</p>'}
       <p class="soft">Each game is worth up to 100 points. You join the table when you've finished all ${games.length}.${playing ? ` ${playing} more ${playing === 1 ? "person is" : "people are"} still playing.` : ""}</p>`);
   }
 
   await new Promise(ready => api.onUser(async id => {
     const first = uid === undefined;
-    uid = id; profile = null; cached = null; past = {};
+    uid = id; profile = null; cached = null; groups = null; past = {};
     if (uid) try { profile = await api.getProfile(); await submit(); } catch (e) { console.error(e); }
     if (uid && profile) try { await loadPast(); } catch (e) { console.error(e); }
     first ? ready() : uid && !profile ? (location.hash === '#account' ? edit() : location.hash = 'account') : refresh();
   }));
 
+  // screens that need an account: log in first, then pick a nickname and club
+  const member = screen => code => !uid ? logIn() : !profile ? edit() : screen(code);
   return {
-    screens: { account: () => !uid ? logIn() : edit(), table: () => !uid ? logIn() : !profile ? edit() : table() },
+    screens: { account: () => !uid ? logIn() : edit(), table: member(table), friends: member(code => code ? group(code) : friends()), join: code => { invite.set(readCode(code || '')); member(join)(code); } },
     // fills in how each finished game compares, on the home page
     async rank() {
       if (!uid || !profile || !results().length) return;
@@ -156,8 +245,8 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
     streak: () => { const n = myRun().now; return `${n} day${n === 1 ? '' : 's'}`; },
     // the strip under the games on the home page
     strip: () => profile
-      ? `<div class="me-strip">${shirt(profile.club)}<p><b>${esc(profile.name)}</b><br>${profile.club === 'Neutral' ? 'Neutral' : esc(profile.club) + ' fan'}</p><div class="acts"><button data-go="table">Daily table</button><button class="alt" data-go="account">Account</button></div></div>`
-      : `<div class="me-strip"><p><b>Do your club's fans have ball knowledge?</b><br>Log in and pick your club to compare scores with everyone playing today.</p><div class="acts"><button data-go="account">${uid ? 'Pick your club' : 'Log in'}</button></div></div>`,
+      ? `<div class="me-strip">${shirt(profile.club)}<p><b>${esc(profile.name)}</b><br>${profile.club === 'Neutral' ? 'Neutral' : esc(profile.club) + ' fan'}</p><div class="acts"><button data-go="table">Daily table</button><button class="alt" data-go="friends">Friends' tables</button><button class="alt" data-go="account">Account</button></div></div>`
+      : `<div class="me-strip"><p><b>Do your club's fans have ball knowledge?</b><br>Log in and pick your club to compare scores with everyone playing today, or start a table for your friends.</p><div class="acts"><button data-go="account">${uid ? 'Pick your club' : 'Log in'}</button></div></div>`,
     // the button shown after the last game of the day
     ending: () => done() ? `<button data-go="table">See how you ranked</button>` : '',
     finished: () => submit().catch(e => console.error(e)),

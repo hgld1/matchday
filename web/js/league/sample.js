@@ -5,6 +5,10 @@ import { merge } from "./standings.js";
 
 export async function connect() {
   const mem = JSON.parse(sessionStorage.getItem('sample') || '{"user":null,"profile":null,"scores":{}}');
+  // Friends' tables. Code SUNDAY23 can be joined, and PACKED23 is full.
+  const made = (name, n) => { const ids = Array.from({ length: n }, (_, i) => 's' + i * 3); return { name, uids: ids, people: Object.fromEntries(ids.map((id, i) => [id, { name: 'Sample player ' + (i * 3 + 1), club: ['Arsenal', 'Leeds', 'Neutral'][i % 3] }])) }; };
+  mem.tables ??= { SUNDAY23: made('Sunday League', 9), PACKED23: made('Full house', 50) };
+  const tables = async () => Object.entries(mem.tables).filter(([, t]) => t.uids.includes('me')).map(([code, t]) => ({ ...t, code }));
   const keep = () => sessionStorage.setItem('sample', JSON.stringify(mem));
   let tell = () => {};
   const enter = async () => { mem.user = 'me'; keep(); tell('me'); };
@@ -27,6 +31,12 @@ export async function connect() {
       });
       return mem.scores[day] ? [...all, mem.scores[day]] : all;
     },
-    async remove() { mem.profile = null; mem.scores = {}; await leave(); },
+    tables,
+    getTable: async code => mem.tables[code] ? { ...mem.tables[code], code } : null,
+    async createTable(code, name, p) { mem.tables[code] = { name, uids: ['me'], people: { me: p } }; keep(); },
+    async joinTable(code, p) { mem.tables[code].uids.push('me'); mem.tables[code].people.me = p; keep(); },
+    async leaveTable(code) { const t = mem.tables[code]; t.uids = t.uids.filter(id => id !== 'me'); delete t.people.me; if (!t.uids.length) delete mem.tables[code]; keep(); },
+    async renameIn(p) { for (const t of await tables()) mem.tables[t.code].people.me = p; keep(); },
+    async remove() { for (const t of await tables()) await this.leaveTable(t.code); mem.profile = null; mem.scores = {}; await leave(); },
   };
 }

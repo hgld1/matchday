@@ -124,8 +124,8 @@ setInterval(tick, 30000);
 /* ---------- start ---------- */
 const show = () => {
   visit++; document.querySelector(".confetti")?.remove();
-  const at = location.hash.slice(1), g = games.find(x => x.id === at);
-  g ? play(g) : (league?.screens[at] || home)();
+  const [at, code] = location.hash.slice(1).split('='), g = games.find(x => x.id === at); // "#join=ABCD2345" opens the join screen with that code
+  g ? play(g) : (league?.screens[at] || home)(code);
   scrollTo(0, 0);
 };
 // Changing screen: coloured bars sweep across and the new screen appears behind them.
@@ -147,7 +147,7 @@ try {
   startLeague({ app, day, games, results, localDays, pitch, refresh: show })
     .then(l => {
       league = l;
-      const at = location.hash.slice(1);
+      const at = location.hash.slice(1).split('=')[0];
       if (l?.screens[at]) show(); else if (l) { $(".five")?.insertAdjacentHTML("beforebegin", l.strip()); if ($('#streak')) $('#streak').textContent = streak(); l.rank(); }
     }, e => console.error(e));
 } catch (e) {

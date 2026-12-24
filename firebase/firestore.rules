@@ -33,5 +33,24 @@ service cloud.firestore {
       allow create: if valid();
       allow update: if valid() && onlyAdds();
     }
+
+    // Friends' tables, stored under their invite code. You can open one if you know its code, and list only the ones you're in.
+    // People can only add, rename or remove themselves, and nobody can change a table's name.
+    match /tables/{code} {
+      function t() { return request.resource.data; }
+      function old() { return resource.data; }
+      function shaped() { return signedIn() && code.matches('[A-Z2-9]{8}') && t().keys().hasOnly(['name', 'uids', 'people'])
+        && t().name is string && t().name.size() >= 2 && t().name.size() <= 30; }
+      function myEntry() { return named(t().people[me()]) && t().people[me()].keys().hasOnly(['name', 'club']); }
+      function onlyMe() { return t().name == old().name && t().people.diff(old().people).affectedKeys().hasOnly([me()]); }
+      function joins() { return !(me() in old().uids) && t().uids == old().uids.concat([me()]) && t().uids.size() <= 50 && myEntry(); }
+      function renames() { return me() in old().uids && t().uids == old().uids && myEntry(); }
+      function leaves() { return me() in old().uids && t().uids == old().uids.removeAll([me()]) && !(me() in t().people); }
+      allow get: if signedIn();
+      allow list: if signedIn() && me() in resource.data.uids;
+      allow create: if shaped() && t().uids == [me()] && t().people.keys().hasOnly([me()]) && myEntry();
+      allow update: if shaped() && onlyMe() && (joins() || renames() || leaves());
+      allow delete: if signedIn() && old().uids == [me()];
+    }
   }
 }

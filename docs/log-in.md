@@ -28,12 +28,14 @@ These settings are meant to be public. Never add a "service account" or "private
 - Clubs are ranked by their fans' average, so big clubs get no advantage. Neutrals count in the players' table only.
 - Only the first result for each game counts.
 - Streaks and the record on the account page come from the saved days, so they work on any device. Days played before someone made an account stay in the browser they were played in. A person's history is read once a day per browser, one read per day they have played.
+- **Friends' tables** rank a few people against each other each day, next to their overall place. Anyone with an account can be in up to 3, and a table holds up to 50 players. Whoever starts one names it, and the invite link or its 8-letter code lets others in. A table disappears when the last person leaves.
+- Friends' tables reuse the scores already loaded for the daily table, so they add very little Firebase use. The limit of 3 is checked by the site, and everything else by the rules in `firebase/firestore.rules`.
 - Scores are worked out in the player's browser, so someone technical could send a false one. That's fine among friends, but don't offer prizes.
 
 ## People's data
 
-You'll be responsible for what the site stores: an email address (in Firebase Authentication), a nickname, a club and daily scores. Other players see only the nickname, club and scores. **Delete account** removes all of it. If you open the game beyond friends, add a privacy page first.
+You'll be responsible for what the site stores: an email address (in Firebase Authentication), a nickname, a club, daily scores and any friends' tables. Other players see only the nickname, club and scores. **Delete account** removes all of it. If you open the game beyond friends, add a privacy page first.
 
 ## Trying it on this computer
 
-With the local preview running, open http://localhost:8123/?sample. It uses made-up players and sends nothing anywhere.
+With the local preview running, open http://localhost:8123/?sample. It uses made-up players and sends nothing anywhere. The code `SUNDAY23` joins a made-up friends' table, and `PACKED23` is one that is full.

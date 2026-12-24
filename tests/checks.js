@@ -3,6 +3,7 @@ import { prepare, dayKey, releaseFor } from '../web/js/lib.js';
 import { kit } from '../web/js/shirts.js';
 import games from '../web/js/games/index.js';
 import { standings, verdict, gameRank, merge, soFar, streaks } from '../web/js/league/standings.js';
+import { newCode, readCode, friendTable } from '../web/js/league/friends.js';
 import { prepareTrivia } from '../web/js/trivia.js';
 import { signings, career, gradeOf } from '../web/js/calibre.js';
 import { pickTeam, SLOTS, grade, rating } from '../web/js/team.js';
@@ -67,5 +68,12 @@ export function checkTable() {
   same(streaks(['2027-01-01', '2026-12-30', '2026-12-31', '2026-12-31'], '2027-01-02'), { now: 3, best: 3, days: 3 }, 'a streak over new year, before playing today');
   same(streaks(['2026-03-28', '2026-03-29', '2026-03-30', '2026-04-02'], '2026-04-02'), { now: 1, best: 3, days: 4 }, 'a broken streak');
   same(streaks([], '2026-04-02'), { now: 0, best: 0, days: 0 }, 'no days');
-  return 'Daily table: streaks, places, game ranks and club averages fine';
+  const code = newCode();
+  same([readCode(code), readCode(' abcd-2345 '), readCode('Join us: https://x.github.io/#join=ABCD2345')], [code, 'ABCD2345', 'ABCD2345'], 'invite codes');
+  same([readCode(''), readCode('ABCD234'), readCode('ABCD2340'), readCode('https://x.github.io/')], [null, null, null, null], 'codes that are wrong');
+  const pals = { people: { a: { name: 'Al', club: 'Leeds' }, b: { name: 'Bo', club: 'Leeds' }, c: { name: 'Cy', club: 'Leeds' }, e: { name: 'Ed', club: 'Leeds' } } };
+  const sc = (uid, games) => ({ uid, name: 'old', club: 'Leeds', games, total: Object.values(games).reduce((x, y) => x + y, 0) });
+  const f = friendTable(pals, [sc('a', { x: 5, y: 5 }), sc('b', { x: 9, y: 9 }), sc('c', { x: 99 }), sc('z', { x: 50, y: 50 })], ['x', 'y'], 'a');
+  same([f.people.map(p => [p.name, p.place]), f.me.place, f.rest.map(p => p.name)], [[['Bo', 1], ['Al', 2]], 2, ['Cy', 'Ed']], "a friends' table");
+  return "Daily table: streaks, places, game ranks, club averages and friends' tables fine";
 }
