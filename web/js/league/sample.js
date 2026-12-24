@@ -20,7 +20,13 @@ export async function connect() {
     reset: async () => {}, logOut: leave,
     getProfile: async () => mem.profile,
     setProfile: async p => { mem.profile = p; keep(); },
-    async submit(day, fresh) { const next = merge(mem.scores[day], fresh); if (next) { mem.scores[day] = { ...next, day, uid: "me" }; keep(); } },
+    async submit(day, fresh) { const next = merge(mem.scores[day], fresh); if (next) { mem.scores[day] = { ...next, day, uid: "me" }; keep(); } return mem.scores[day]; },
+    async totals() {
+      const r = rng('sample totals'), clubs = ['Arsenal', 'Liverpool', 'Man United', 'Chelsea', 'Tottenham', 'Everton', 'Neutral'];
+      const all = Array.from({ length: 43 }, (_, i) => { const days = 1 + Math.floor(r() * 30); return { uid: 's' + i, name: 'Sample player ' + (i + 1), club: take(r, clubs), days, total: Math.round(days * (180 + r() * 240)) }; });
+      return mem.total ? [...all, { ...mem.total, uid: 'me' }] : all;
+    },
+    async setTotal(t) { mem.total = t; keep(); },
     history: async () => Object.values(mem.scores),
     async table(day) {
       const r = rng('sample' + day), clubs = ['Arsenal', 'Arsenal', 'Liverpool', 'Liverpool', 'Man United', 'Man United', 'Man United', 'Chelsea', 'Tottenham', 'Newcastle', 'Everton'];
@@ -37,6 +43,6 @@ export async function connect() {
     async joinTable(code, p) { mem.tables[code].uids.push('me'); mem.tables[code].people.me = p; keep(); },
     async leaveTable(code) { const t = mem.tables[code]; t.uids = t.uids.filter(id => id !== 'me'); delete t.people.me; if (!t.uids.length) delete mem.tables[code]; keep(); },
     async renameIn(p) { for (const t of await tables()) mem.tables[t.code].people.me = p; keep(); },
-    async remove() { for (const t of await tables()) await this.leaveTable(t.code); mem.profile = null; mem.scores = {}; await leave(); },
+    async remove() { for (const t of await tables()) await this.leaveTable(t.code); mem.profile = null; mem.total = null; mem.scores = {}; await leave(); },
   };
 }

@@ -2,7 +2,7 @@
 import { prepare, dayKey, releaseFor } from '../web/js/lib.js';
 import { kit } from '../web/js/shirts.js';
 import games from '../web/js/games/index.js';
-import { standings, verdict, gameRank, merge, soFar, streaks } from '../web/js/league/standings.js';
+import { standings, verdict, gameRank, merge, soFar, streaks, zone, bands, ZONES } from '../web/js/league/standings.js';
 import { newCode, readCode, friendTable } from '../web/js/league/friends.js';
 import { prepareTrivia } from '../web/js/trivia.js';
 import { signings, gradeOf } from '../web/js/calibre.js';
@@ -52,13 +52,13 @@ export async function check(load, days = 365) {
   return log;
 }
 
-// The daily table's sums, with shared places and a club that has one fan.
+// The tables' sums: places, tags, ties, a club that has one fan, and all-time totals.
 export function checkTable() {
   const p = (uid, club, total) => ({ uid, club, total, name: uid, games: {} });
   const list = [p('a', 'Arsenal', 300), p('b', 'Arsenal', 200), p('c', 'Leeds', 300), p('d', 'Neutral', 100)];
   const same = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw Error(`table: ${what} is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); };
   const s = standings(list, 'b');
-  same(s.people.map(x => x.place), [1, 1, 3, 4], 'places');
+  same(s.people.map(x => x.place), [1, 2, 3, 4], 'places');
   same(s.clubs.map(c => [c.club, c.fans, c.average, c.place]), [['Leeds', 1, 300, 1], ['Arsenal', 2, 250, 2]], 'clubs');
   same([s.me.place, s.beaten, s.others], [3, 1, 200], 'your line');
   same(verdict(s), 'Arsenal fans have more ball knowledge than everyone else today.', 'verdict');
@@ -76,6 +76,18 @@ export function checkTable() {
   same(streaks(['2027-01-01', '2026-12-30', '2026-12-31', '2026-12-31'], '2027-01-02'), { now: 3, best: 3, days: 3 }, 'a streak over new year, before playing today');
   same(streaks(['2026-03-28', '2026-03-29', '2026-03-30', '2026-04-02'], '2026-04-02'), { now: 1, best: 3, days: 4 }, 'a broken streak');
   same(streaks([], '2026-04-02'), { now: 0, best: 0, days: 0 }, 'no days');
+  // level on points: best single game, then the next, then the nickname. Never two champions.
+  const tie = (uid, x, y) => ({ uid, name: uid, club: 'Leeds', games: { x, y }, total: x + y });
+  same(standings([tie('a', 50, 50), tie('b', 40, 60), tie('d', 60, 40), tie('c', 10, 91)], 'a').people.map(x => x.uid), ['c', 'b', 'd', 'a'], 'the order when level');
+  same([soFar([tie('a', 50, 50), tie('b', 40, 60)], 'a').place, soFar([tie('a', 50, 50), tie('b', 40, 60)], 'b').place], [2, 1], 'place so far when level');
+  // tags: the real league's shape at 20, and sensible at every size
+  const row = n => Array.from({ length: n }, (_, i) => zone(i + 1, n)), rank = Object.keys(ZONES);
+  same([row(0), row(1), row(2), row(3), row(4)], [[], [null], ['champions', 'relegation'], ['champions', 'europe', 'relegation'], ['champions', 'europe', 'midtable', 'relegation']], 'tags in tiny tables');
+  same([bands(20), row(20).filter(z => z === 'midtable').length], [{ up: 6, down: 3 }, 10], 'tags for 20');
+  for (let n = 2; n <= 1000; n++) { const z = row(n); if (z.filter(x => x === 'champions').length !== 1 || z[0] !== 'champions' || z[n - 1] !== 'relegation' || z.some((x, i) => i && rank.indexOf(x) < rank.indexOf(z[i - 1])) || (n > 3 && new Set(z).size !== 4)) throw Error(`table: tags are wrong for ${n} players`); }
+  const ever = (uid, club, total, days) => ({ uid, name: uid, club, total, days }), e = standings([ever('a', 'Leeds', 900, 3), ever('b', 'Leeds', 100, 1), ever('c', 'Arsenal', 900, 2), ever('d', 'Neutral', 50, 1)], 'a', true);
+  same([e.people.map(x => x.uid), e.clubs.map(c => [c.club, c.average]), e.me.place, e.me.zone], [['c', 'a', 'b', 'd'], [['Arsenal', 450], ['Leeds', 250]], 2, 'europe'], 'the all-time table');
+  same(verdict(e, true), 'Leeds fans have less ball knowledge than everyone else.', 'the all-time verdict');
   const code = newCode();
   same([readCode(code), readCode(' abcd-2345 '), readCode('Join us: https://x.github.io/#join=ABCD2345')], [code, 'ABCD2345', 'ABCD2345'], 'invite codes');
   same([readCode(''), readCode('ABCD234'), readCode('ABCD2340'), readCode('https://x.github.io/')], [null, null, null, null], 'codes that are wrong');
@@ -83,5 +95,7 @@ export function checkTable() {
   const sc = (uid, games) => ({ uid, name: 'old', club: 'Leeds', games, total: Object.values(games).reduce((x, y) => x + y, 0) });
   const f = friendTable(pals, [sc('a', { x: 5, y: 5 }), sc('b', { x: 9, y: 9 }), sc('c', { x: 99 }), sc('z', { x: 50, y: 50 })], ['x', 'y'], 'a');
   same([f.people.map(p => [p.name, p.place]), f.me.place, f.rest.map(p => p.name)], [[['Bo', 1], ['Al', 2]], 2, ['Cy', 'Ed']], "a friends' table");
-  return "Daily table: streaks, places, game ranks, club averages and friends' tables fine";
+  const g2 = friendTable(pals, [ever('a', 'x', 10, 1), ever('b', 'x', 20, 1), ever('z', 'x', 99, 1)], ['x', 'y'], 'a', true);
+  same([g2.people.map(p => [p.name, p.club, p.place, p.zone]), g2.rest.map(p => p.name)], [[['Bo', 'Leeds', 1, 'champions'], ['Al', 'Leeds', 2, 'relegation']], ['Cy', 'Ed']], "a friends' all-time table");
+  return "Tables: daily, all-time, tags, ties, streaks, places, game ranks, club averages and friends' tables fine";
 }

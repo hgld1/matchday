@@ -24,14 +24,18 @@ export async function connect(config) {
     logOut: () => A.signOut(auth),
     getProfile: async () => (await F.getDoc(profile(me()))).data() || null,
     setProfile: p => F.setDoc(profile(me()), p),
-    // One document per person per day. Finished games are added to it, and never changed.
+    // One document per person per day. Finished games are added to it, and never changed. Returns the day as it now stands.
     async submit(day, fresh) {
-      const ref = F.doc(db, "scores", `${day}_${me()}`), next = merge((await F.getDoc(ref)).data(), fresh);
-      if (next) await F.setDoc(ref, { ...next, day, uid: me() });
+      const uid = me(), ref = F.doc(db, "scores", `${day}_${uid}`), saved = (await F.getDoc(ref)).data(), next = merge(saved, fresh);
+      if (next) await F.setDoc(ref, { ...next, day, uid });
+      return next ? { ...next, day, uid } : saved;
     },
     table: async day => (await F.getDocs(F.query(F.collection(db, 'scores'), F.where('day', '==', day), F.limit(1000)))).docs.map(d => d.data()),
     // every day this person has played
     history: async () => (await F.getDocs(F.query(F.collection(db, 'scores'), F.where('uid', '==', me())))).docs.map(d => d.data()),
+    // The all-time table: one running total per person, {name, club, total, days}.
+    totals: async () => (await F.getDocs(F.query(F.collection(db, 'totals'), F.orderBy('total', 'desc'), F.limit(1000)))).docs.map(d => ({ ...d.data(), uid: d.id })),
+    setTotal: t => F.setDoc(F.doc(db, 'totals', me()), t),
     // Friends' tables: {name, uids: [everyone in it, oldest first], people: {uid: {name, club}}}, stored under its invite code.
     tables, leaveTable: leave,
     getTable: async code => { const t = (await F.getDoc(table(code))).data(); return t ? { ...t, code } : null; },
@@ -43,6 +47,7 @@ export async function connect(config) {
       for (const t of await tables()) await leave(t.code);
       const mine = await F.getDocs(F.query(F.collection(db, 'scores'), F.where('uid', '==', me())));
       await Promise.all(mine.docs.map(d => F.deleteDoc(d.ref)));
+      await F.deleteDoc(F.doc(db, 'totals', me()));
       await F.deleteDoc(profile(me()));
       await A.deleteUser(auth.currentUser);
     },

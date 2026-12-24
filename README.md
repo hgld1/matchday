@@ -32,6 +32,7 @@ Edit, then commit and push in GitHub Desktop. If the tests fail, the live site s
 | Which players can be signed | `web/js/calibre.js` |
 | Five-a-side signings, ratings and grade names (Free agent to Legendary) | `web/js/team.js` |
 | The stadium, symbols and pixel shirts | `web/js/stadium.js`, `web/js/pixels.js` |
+| League tags (Champions to Relegation zone) and how many get each | `ZONES` and `bands` in `web/js/league/standings.js` |
 | Club shirts | `web/js/shirts.js` (the last line switches between pixel and smooth shirts) |
 
 ## Adding a game

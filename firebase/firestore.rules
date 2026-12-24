@@ -25,13 +25,24 @@ service cloud.firestore {
         && s().day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && request.time > start() - duration.value(15, 'h') && request.time < start() + duration.value(38, 'h')
         && s().order is list && s().order.size() == s().games.size() && s().games.keys().hasAll(s().order)
-        // adding a game to the site? add it to this list and to the sum
+        // adding a game to the site? add it to this list and to the sum, and raise the 500 below
         && s().games.keys().hasOnly(["banker", "hat-trick", "higher-lower", "six-degrees", "hidden-gems"])
         && s().total == part("banker") + part("hat-trick") + part("higher-lower") + part("six-degrees") + part("hidden-gems"); }
       function onlyAdds() { return s().name == resource.data.name && s().club == resource.data.club
         && s().games.diff(resource.data.games).affectedKeys() == s().games.diff(resource.data.games).addedKeys(); }
       allow create: if valid();
       allow update: if valid() && onlyAdds();
+    }
+
+    // The all-time table: a running total per person, worked out from their saved days. Only you can change your own. The rules can't
+    // add up the days, so they cap it: at most 500 points a day (100 for each game), and no more days than there have been since launch.
+    match /totals/{uid} {
+      function d() { return request.resource.data; }
+      allow read: if signedIn();
+      allow delete: if signedIn() && uid == me();
+      allow create, update: if signedIn() && uid == me() && named(d()) && d().keys().hasOnly(['name', 'club', 'total', 'days'])
+        && d().total is int && d().days is int && d().days >= 1 && d().total >= 0 && d().total <= d().days * 500
+        && request.time > timestamp.date(2026, 12, 20) + duration.value(d().days * 24, 'h');
     }
 
     // Friends' tables, stored under their invite code. You can open one if you know its code, and list only the ones you're in.

@@ -12,9 +12,10 @@ export const readCode = text => {
   return c.length === 8 && [...c].every(x => LETTERS.includes(x)) ? c : null;
 };
 
-// One friends' table for the day. people have finished every game and have a place; rest are still playing or haven't started.
-export function friendTable(table, scores, ids, uid) {
+// One friends' table. For a day, people have finished every game and have a place, and rest are still playing or haven't started.
+// For all time, scores are the running totals, and rest are those without one.
+export function friendTable(table, scores, ids, uid, allTime = false) {
   const all = Object.entries(table.people).map(([id, p]) => ({ ...scores.find(s => s.uid === id), uid: id, name: p.name, club: p.club }));
-  const full = all.filter(p => p.games && ids.every(id => id in p.games)), { people, me } = standings(full, uid);
+  const full = all.filter(p => allTime ? p.days : p.games && ids.every(id => id in p.games)), { people, me } = standings(full, uid, allTime);
   return { people, me, rest: all.filter(p => !full.includes(p)).sort((a, b) => (b.total || 0) - (a.total || 0) || a.name.localeCompare(b.name)) };
 }

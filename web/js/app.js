@@ -126,8 +126,8 @@ setInterval(tick, 30000);
 /* ---------- start ---------- */
 const show = () => {
   visit++; document.querySelector(".confetti")?.remove();
-  const [at, code] = location.hash.slice(1).split('='), g = games.find(x => x.id === at); // "#join=ABCD2345" opens the join screen with that code
-  g ? play(g) : (league?.screens[at] || home)(code);
+  const [at, code, view] = location.hash.slice(1).split('='), g = games.find(x => x.id === at); // "#join=ABCD2345" opens the join screen with that code
+  g ? play(g) : (league?.screens[at] || home)(code, view);
   scrollTo(0, 0);
 };
 // Changing screen: coloured bars sweep across and the new screen appears behind them.

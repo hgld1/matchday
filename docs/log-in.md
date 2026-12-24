@@ -25,6 +25,8 @@ These settings are meant to be public. Never add a "service account" or "private
 
 - Each game is worth up to 100 points and is saved as soon as it is finished. The home page then shows the share of players you beat and your place among your club's fans. The Today tile shows your place so far, comparing you with each other player on the games you have both finished.
 - Finishing every game puts you on that day's table, where anyone can open your five-a-side team.
+- **All-time tables** add up every point from every finished game since someone made their account, including days they didn't finish. Each person has one running total, rebuilt from their own saved days, so opening the all-time table reads one document per player instead of one per player per day. People who last played before this was added on 24 December 2026 appear the next time they open the site.
+- **Tags** (Champions, European football, Mid-table, Relegation zone) depend on how many are in the table: about 30% get European football and 15% are in the relegation zone, which gives the real league's 2nd to 7th and bottom 3 when there are 20. There is only ever one champion: on a level daily score the best single game decides, and for all time, fewer days played.
 - Clubs are ranked by their fans' average, so big clubs get no advantage. Neutrals count in the players' table only.
 - Only the first result for each game counts.
 - Streaks and the record on the account page come from the saved days, so they work on any device. Days played before someone made an account stay in the browser they were played in. A person's history is read once a day per browser, one read per day they have played.
@@ -34,7 +36,7 @@ These settings are meant to be public. Never add a "service account" or "private
 
 ## People's data
 
-You'll be responsible for what the site stores: an email address (in Firebase Authentication), a nickname, a club, daily scores and any friends' tables. Other players see only the nickname, club and scores. **Delete account** removes all of it. If you open the game beyond friends, add a privacy page first.
+You'll be responsible for what the site stores: an email address (in Firebase Authentication), a nickname, a club, daily scores, an all-time total and any friends' tables. Other players see only the nickname, club and scores. **Delete account** removes all of it. If you open the game beyond friends, add a privacy page first.
 
 ## Trying it on this computer
 
