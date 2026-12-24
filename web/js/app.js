@@ -110,6 +110,7 @@ function pitch(played) {
   return { rating, grade: teamGrade(rating), css: grade(rating).css, html: `<ol class="pitch">${SLOTS.map((_, i) => spot(i)).join("")}</ol>` };
 }
 // The Today card. Rank is the grade of the average score so far, and place appears once the day's table has loaded.
+// It comes last until a game is finished, then first, so Copy result is easy to find.
 // Its link and button ask for one thing at a time: sign up, invite friends or copy the result. league.nudge() picks the words.
 function todayCard() {
   const done = results(), team = pitch(done), ask = league?.nudge(done.length > 0);
@@ -123,7 +124,7 @@ function home() {
     return `<a class="game${st?.end ? " played" : ""}" href="#${g.id}"><span class="art">${g.art}</span><span class="txt"><h2>${g.name}</h2><p>${st?.end ? g.result(st) : g.blurb}</p>${st?.end ? `<p class="rank" data-rank="${g.id}"></p>` : ""}</span><b>${st?.end ? "Result" : st ? "Resume" : "Play"}</b></a>`;
   };
   app.innerHTML = `<header class="hero">${stadium()}<div class="squad">${["Newcastle", "Chelsea", "Arsenal", "Man City", "Aston Villa"].map(shirt).join("")}</div><div class="title"><h1><span>PL Matchday</span> <strong>Ball <br>Knowledge</strong></h1><p>${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p><p class="fan">Unofficial fan game</p></div></header>
-    <div class="wrap"><main class="games">${done.length === games.length ? todayCard() + games.map(card).join("") : games.map(card).join("") + todayCard()}</main>
+    <div class="wrap"><main class="games">${done.length ? todayCard() + games.map(card).join("") : games.map(card).join("") + todayCard()}</main>
     ${(league ? league.strip() : accounts.early?.()) || ""}
     <section class="five"><div class="head"><h2>Your five-a-side</h2>${done.length ? `<p>Team rating <b>${team.rating}</b> <span class="tag ${team.css}">${team.grade}</span></p>` : ""}</div>
       <p>${done.length === games.length ? "Full team. Press Copy result above to compare it with friends." : `${done.length ? `${done.length} of ${games.length} signed.` : "Each game you finish signs a player, starting in goal."} The better you do, the better the player.`}</p>${team.html}</section>
