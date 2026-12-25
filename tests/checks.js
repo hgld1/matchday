@@ -2,7 +2,7 @@
 import { prepare, dayKey, releaseFor } from '../web/js/lib.js';
 import { kit } from '../web/js/shirts.js';
 import games from '../web/js/games/index.js';
-import { standings, verdict, gameRank, merge, soFar, streaks, zone, bands, ZONES } from '../web/js/league/standings.js';
+import { standings, verdict, summary, gameRank, merge, soFar, streaks, zone, bands, ZONES, addUp, catchUp, since } from '../web/js/league/standings.js';
 import { newCode, readCode, friendTable } from '../web/js/league/friends.js';
 import { patient } from '../web/js/league/patient.js';
 import { prepareTrivia } from '../web/js/trivia.js';
@@ -85,11 +85,21 @@ export function checkTable() {
   // tags: the real league's shape at 20, and sensible at every size
   const row = n => Array.from({ length: n }, (_, i) => zone(i + 1, n)), rank = Object.keys(ZONES);
   same([row(0), row(1), row(2), row(3), row(4)], [[], [null], ['champions', 'relegation'], ['champions', 'contenders', 'relegation'], ['champions', 'contenders', 'europe', 'relegation']], 'tags in tiny tables');
-  same([bands(20), row(20).filter(z => z === 'midtable').length], [{ title: 3, europe: 3, down: 3 }, 10], 'tags for 20');
-  for (let n = 2; n <= 1000; n++) { const z = row(n); if (z.filter(x => x === 'champions').length !== 1 || z[0] !== 'champions' || z[n - 1] !== 'relegation' || z.some((x, i) => i && rank.indexOf(x) < rank.indexOf(z[i - 1])) || (n > 3 && new Set(z).size !== Math.min(n, 5))) throw Error(`table: tags are wrong for ${n} players`); }
+  same([row(6), row(5)[3]], [['champions', 'contenders', 'europe', 'midtable', 'safety', 'relegation'], 'midtable'], 'where safety starts');
+  same([bands(20), row(20).filter(z => z === 'midtable').length], [{ title: 3, europe: 3, safe: 3, down: 3 }, 7], 'tags for 20');
+  for (let n = 2; n <= 1000; n++) { const z = row(n); if (z.filter(x => x === 'champions').length !== 1 || z[0] !== 'champions' || z[n - 1] !== 'relegation' || z.some((x, i) => i && rank.indexOf(x) < rank.indexOf(z[i - 1])) || (n > 3 && new Set(z).size !== Math.min(n, 6))) throw Error(`table: tags are wrong for ${n} players`); }
   const ever = (uid, club, total, days) => ({ uid, name: uid, club, total, days }), e = standings([ever('a', 'Leeds', 900, 3), ever('b', 'Leeds', 100, 1), ever('c', 'Arsenal', 900, 2), ever('d', 'Neutral', 50, 1)], 'a', true);
   same([e.people.map(x => x.uid), e.clubs.map(c => [c.club, c.average]), e.me.place, e.me.zone], [['c', 'a', 'b', 'd'], [['Arsenal', 450], ['Leeds', 250]], 2, 'contenders'], 'the all-time table');
-  same(verdict(e, true), 'Leeds fans have less ball knowledge than everyone else.', 'the all-time verdict');
+  same([verdict(e, 'all'), verdict(e, 'week')], ['Leeds fans have less ball knowledge than everyone else.', 'Leeds fans have less ball knowledge than everyone else this week.'], 'the longer verdicts');
+  // weeks start on Sunday and months on the 1st, over a new year and when the clocks change
+  same([since('week', '2026-12-25'), since('week', '2026-12-27'), since('week', '2026-12-26'), since('week', '2027-01-01'), since('week', '2027-03-31'), since('month', '2026-12-25'), since('month', '2027-01-01'), since('day', '2026-12-25')],
+    ['2026-12-20', '2026-12-27', '2026-12-20', '2026-12-27', '2027-03-28', '2026-12-01', '2027-01-01', '2026-12-25'], 'where weeks and months start');
+  const on = (day, uid, total, name = uid, club = 'Leeds') => ({ day, uid, name, club, total, games: {} });
+  const week = addUp([on('2026-12-22', 'a', 300, 'New', 'Arsenal'), on('2026-12-20', 'a', 100, 'Old'), on('2026-12-21', 'b', 350)]);
+  same(week, [{ uid: 'a', name: 'New', club: 'Arsenal', total: 400, days: 2 }, { uid: 'b', name: 'b', club: 'Leeds', total: 350, days: 1 }], 'adding up a week');
+  same(catchUp([ever('a', 'Leeds', 900, 3), ever('b', 'Leeds', 100, 1)], week).map(p => [p.uid, p.total]), [['a', 900], ['b', 350]], 'all-time totals that are behind');
+  same(['a', 'b', 'z'].map(id => summary(standings(week, id, true))), [{ place: '1st of 2', chase: '50 points ahead of b.' }, { place: '2nd of 2', chase: '50 points behind New in 1st.' }, null], "the home page's line");
+  same(summary(standings(week.slice(0, 1), 'a', true)), { place: '1st so far', chase: 'Nobody else has played yet.' }, "the home page's line alone");
   const code = newCode();
   same([readCode(code), readCode(' abcd-2345 '), readCode('Join us: https://x.github.io/#join=ABCD2345')], [code, 'ABCD2345', 'ABCD2345'], 'invite codes');
   same([readCode(''), readCode('ABCD234'), readCode('ABCD2340'), readCode('https://x.github.io/')], [null, null, null, null], 'codes that are wrong');
@@ -97,6 +107,7 @@ export function checkTable() {
   const sc = (uid, games) => ({ uid, name: 'old', club: 'Leeds', games, total: Object.values(games).reduce((x, y) => x + y, 0) });
   const f = friendTable(pals, [sc('a', { x: 5, y: 5 }), sc('b', { x: 9, y: 9 }), sc('c', { x: 99 }), sc('z', { x: 50, y: 50 })], ['x', 'y'], 'a');
   same([f.people.map(p => [p.name, p.place]), f.me.place, f.rest.map(p => p.name)], [[['Bo', 1], ['Al', 2]], 2, ['Cy', 'Ed']], "a friends' table");
+  same([f.clubs.map(c => [c.club, c.fans, c.average]), f.mine.place], [[['Leeds', 2, 14]], 1], "a friends' table's clubs"); // z isn't in it
   const g2 = friendTable(pals, [ever('a', 'x', 10, 1), ever('b', 'x', 20, 1), ever('z', 'x', 99, 1)], ['x', 'y'], 'a', true);
   same([g2.people.map(p => [p.name, p.club, p.place, p.zone]), g2.rest.map(p => p.name)], [[['Bo', 'Leeds', 1, 'champions'], ['Al', 'Leeds', 2, 'relegation']], ['Cy', 'Ed']], "a friends' all-time table");
   return "Tables: daily, all-time, tags, ties, streaks, places, game ranks, club averages and friends' tables fine";

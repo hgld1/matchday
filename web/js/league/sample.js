@@ -4,6 +4,8 @@
 import { rng, take, sum } from "../lib.js";
 import { merge } from "./standings.js";
 
+const clubs = ['Arsenal', 'Arsenal', 'Liverpool', 'Liverpool', 'Man United', 'Man United', 'Man United', 'Chelsea', 'Tottenham', 'Newcastle', 'Everton'];
+
 export async function connect() {
   const mem = JSON.parse(sessionStorage.getItem('sample') || '{"user":null,"profile":null,"scores":{}}');
   // Friends' tables. Code SUNDAY23 can be joined, and PACKED23 is full.
@@ -23,18 +25,23 @@ export async function connect() {
     setProfile: async p => { mem.profile = p; keep(); },
     async submit(day, fresh) { const next = merge(mem.scores[day], fresh); if (next) { mem.scores[day] = { ...next, day, uid: "me" }; keep(); } return mem.scores[day]; },
     async totals() {
-      const r = rng('sample totals'), clubs = ['Arsenal', 'Liverpool', 'Man United', 'Chelsea', 'Tottenham', 'Everton', 'Neutral'];
-      const all = Array.from({ length: 43 }, (_, i) => { const days = 1 + Math.floor(r() * 30); return { uid: 's' + i, name: 'Sample player ' + (i + 1), club: take(r, clubs), days, total: Math.round(days * (180 + r() * 240)) }; });
+      const r = rng('sample totals');
+      const all = Array.from({ length: 43 }, (_, i) => { const days = 31 + Math.floor(r() * 30); return { uid: 's' + i, name: 'Sample player ' + (i + 1), club: clubs[i % clubs.length], days, total: Math.round(days * (180 + r() * 240)) }; });
       return mem.total ? [...all, { ...mem.total, uid: 'me' }] : all;
+    },
+    async between(from, to) {
+      const all = [];
+      for (let d = from; d <= to; d = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10)) all.push(...(await this.table(d)).filter(s => s.uid === 'me' || (s.uid.slice(1) * 7 + +d.slice(-2)) % 4)); // everyone misses a day now and then
+      return all;
     },
     async setTotal(t) { mem.total = t; keep(); },
     history: async () => Object.values(mem.scores),
     async table(day) {
-      const r = rng('sample' + day), clubs = ['Arsenal', 'Arsenal', 'Liverpool', 'Liverpool', 'Man United', 'Man United', 'Man United', 'Chelsea', 'Tottenham', 'Newcastle', 'Everton'];
+      const r = rng('sample' + day);
       const all = Array.from({ length: 23 }, (_, i) => {
         const all = { banker: 60 + Math.floor(r() * 41), "hat-trick": 20 + Math.floor(r() * 81), "higher-lower": 18 + Math.floor(r() * 60), "six-degrees": take(r, [0, 55, 70, 85, 90, 100]), "hidden-gems": 20 + Math.floor(r() * 75) };
         const order = Object.keys(all).slice(0, i % 4 ? 5 : 1 + i % 5), games = Object.fromEntries(order.map(id => [id, all[id]])); // some are still playing
-        return { uid: 's' + i, day, name: 'Sample player ' + (i + 1), club: take(r, clubs), games, order, total: sum(Object.values(games)) };
+        return { uid: 's' + i, day, name: 'Sample player ' + (i + 1), club: clubs[i % clubs.length], games, order, total: sum(Object.values(games)) };
       });
       return mem.scores[day] ? [...all, mem.scores[day]] : all;
     },

@@ -37,6 +37,8 @@ export async function connect(config) {
       return next ? { ...next, day, uid } : saved;
     },
     table: async day => (await many(F.query(F.collection(db, 'scores'), F.where('day', '==', day), F.limit(1000)))).docs.map(d => d.data()),
+    // everyone's saved days between two dates, both included
+    between: async (from, to) => (await many(F.query(F.collection(db, 'scores'), F.where('day', '>=', from), F.where('day', '<=', to), F.limit(10000)))).docs.map(d => d.data()),
     // every day this person has played
     history: async () => (await many(F.query(F.collection(db, 'scores'), F.where('uid', '==', me())))).docs.map(d => d.data()),
     // The all-time table: one running total per person, {name, club, total, days}.
