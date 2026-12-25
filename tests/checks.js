@@ -47,8 +47,8 @@ export async function check(load, days = 365) {
         try { g.check(z, players, trivia); } catch (e) { throw Error(`${g.name}, ${day}: ${e.message}`); }
         if (i === 0) need(JSON.stringify(z) === JSON.stringify(g.make(day, players, trivia)), `${g.name} gives different puzzles on the same day`);
       }
-      for (let i = 0; i < 9000; i += 90) { const d = pastDay(i); need(/^20[0-2]\d-/.test(d) && d < '2026', `${d} is not a day for practice`); try { g.check(g.make(d, players, trivia), players, trivia); } catch (e) { throw Error(`${g.name}, practice, ${d}: ${e.message}`); } }
-      log.push(`${g.name}: ${days} days of puzzles and 100 practice rounds fine`);
+      for (let i = 0; i < 9000; i += 90) { const d = pastDay(i); need(/^20[0-2]\d-/.test(d) && d < '2026', `${d} is not a day for extra puzzles`); try { g.check(g.make(d, players, trivia), players, trivia); } catch (e) { throw Error(`${g.name}, extra puzzle, ${d}: ${e.message}`); } }
+      log.push(`${g.name}: ${days} days of puzzles and 100 extra ones fine`);
     }
   }
   log.push(checkTable(), await checkPatience());

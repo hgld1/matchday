@@ -12,13 +12,12 @@ import { streaks } from "./league/standings.js";
 import { screen, track } from './analytics.js';
 import { touch } from './search.js';
 import { privacy } from './privacy.js';
-import { fresh } from './practice.js';
 
 const app = document.getElementById('app'), $ = q => app.querySelector(q), $$ = q => [...app.querySelectorAll(q)];
 const now = new Date(), day = dayKey(now);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches; // people who ask their device for less motion get none
 let players = [], pools, trivia, puzzles = {}, visit = 0, league = null;
-let practice = null; // the practice round being played, if any: {game, state, puzzle}. Kept here only, never in the saved results.
+let practice = null; // the practice round being played, if any: {game, state}. It has the day's own questions. Kept here only, never in the saved results.
 
 /* ---------- saved results: {day: {"banker:2": state}} in this browser ---------- */
 const KEY = 'topbins:v1'; // the game's first name; changing this would wipe everyone's streaks
@@ -74,7 +73,7 @@ const uiFor = (game, trial) => ({
         <div class="acts"><button data-go="${game.id}=again">Practise again</button>${nextButton.replace('<button', '<button class="alt"')}<button class="alt" data-go="${game.id}">See the result that counts</button></div>`;
     }
     const mine = results(), slot = mine.findIndex(([g]) => g === game), signed = pickTeam(day, pools, mine.map(r => r[1]))[slot];
-    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${nextButton}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button><button class="alt" data-go="${game.id}=again">Play again for practice</button></div><p class="soft">Practice rounds have new questions and don't change your score.</p>${league?.save() || ""}`;
+    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${nextButton}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button><button class="alt" data-go="${game.id}=again">Play again for practice</button></div><p class="soft">Practice has the same questions again and doesn't change your score.</p>${league?.save() || ""}`;
   },
   redraw: () => play(game, trial),
   // An answer the records can't settle costs nothing. The box is cleared for another try.
@@ -93,7 +92,7 @@ const uiFor = (game, trial) => ({
 });
 function play(game, trial) {
   const state = trial ? trial.state : today[slot(game)] ??= game.start();
-  const puzzle = trial ? trial.puzzle : puzzles[game.id] ??= game.make(day, players, trivia);
+  const puzzle = puzzles[game.id] ??= game.make(day, players, trivia);
   game.play({ puzzle, state, players, trivia, day, ui: uiFor(game, trial) });
 }
 
@@ -172,7 +171,7 @@ const show = () => {
   // "#banker=again" is a practice round, once the go that counts is finished. Redrawing the screen carries on with the same round.
   const again = g && code === 'again' && stateOf(g)?.end;
   if (g && code && !again) history.replaceState(null, '', '#' + g.id);
-  practice = !again ? null : practice?.game === g ? practice : { game: g, state: g.start(), puzzle: fresh(g, players, trivia) };
+  practice = !again ? null : practice?.game === g ? practice : { game: g, state: g.start() };
   g ? play(g, practice) : at === 'privacy' ? privacyPage() : !league && TITLES[at] && accounts.early?.() ? connecting(TITLES[at]) : (league?.screens[at] || home)(code, view);
   const title = g?.name || TITLES[at];
   title ? screen(at, title) : screen('home', 'Home');

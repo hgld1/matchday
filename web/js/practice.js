@@ -1,6 +1,7 @@
-// Practice rounds: a finished game again, with other questions. Nothing about them is saved or sent.
-// A puzzle is made from a date, so a practice one uses a random date from before the site launched. That way it can never
-// give away the questions of a day still to come, or repeat today's.
+// Extra puzzles that aren't any day's. Not used by the site yet: practice rounds repeat the day's own questions. This is here for
+// a future membership, and the tests keep it working.
+// A puzzle is made from a date, so an extra one uses a random date from before the site launched. That way it can never be the
+// same puzzle as a day still to come.
 const FIRST = Date.UTC(2001, 0, 1), DAYS = 9000; // up to August 2025
 export const pastDay = (n = Math.floor(Math.random() * DAYS)) => new Date(FIRST + n * 864e5).toISOString().slice(0, 10);
 

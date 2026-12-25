@@ -10,7 +10,7 @@ export default {
   art: coin,                     // its symbol on the home page: draw one in ../pixels.js
 
   // Builds the day's puzzle. Use rng(day + 'my-game') for every random choice, so everyone gets the same one.
-  // Practice rounds pass a day from years ago, so don't rely on it being today.
+  // Extra puzzles (practice.js) pass a day from years ago, so don't rely on it being today.
   make(day, players) { return {}; },
 
   // Throws if a puzzle is broken. The tests run this on a year of puzzles before every update goes live.
