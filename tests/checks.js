@@ -2,7 +2,7 @@
 import { prepare, dayKey, releaseFor } from '../web/js/lib.js';
 import { kit } from '../web/js/shirts.js';
 import games from '../web/js/games/index.js';
-import { standings, verdict, summary, gameRank, merge, soFar, streaks, zone, bands, ZONES, addUp, catchUp, since } from '../web/js/league/standings.js';
+import { standings, clubLines, summary, gameRank, merge, soFar, streaks, zone, bands, ZONES, addUp, catchUp, since } from '../web/js/league/standings.js';
 import { newCode, readCode, friendTable } from '../web/js/league/friends.js';
 import { patient } from '../web/js/league/patient.js';
 import { prepareTrivia } from '../web/js/trivia.js';
@@ -60,12 +60,16 @@ export function checkTable() {
   const same = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw Error(`table: ${what} is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); };
   const s = standings(list, 'b');
   same(games.find(g => g.id === 'six-degrees').share({ won: 1, links: 3 }), '2 players ✅', 'the copied Six degrees line');
+  same(games.find(g => g.id === 'six-degrees').result({ won: 1, links: 5 }), 'Linked with 4 players', 'the Six degrees line on the home page');
   same(s.people.map(x => x.place), [1, 2, 3, 4], 'places');
   same(s.clubs.map(c => [c.club, c.fans, c.average, c.place]), [['Leeds', 1, 300, 1], ['Arsenal', 2, 250, 2]], 'clubs');
-  same([s.me.place, s.beaten, s.others], [3, 1, 200], 'your line');
-  same(verdict(s), 'Arsenal fans have more ball knowledge than everyone else today.', 'verdict');
-  same(verdict(standings(list, 'c')), "You're the only Leeds fan so far, and you have more ball knowledge than everyone else today.", 'verdict for one fan');
-  same([standings([], 'x').me, verdict(standings(list, 'd'))], [null, null], 'nobody and neutral');
+  same([s.me.place, s.beaten], [3, 1], 'your line');
+  same(clubLines(s), { you: 'Arsenal are 2nd of 2 clubs today.', best: 'Leeds have the highest average, with 300 points.' }, 'club lines');
+  same(clubLines(standings(list, 'd')), { you: '', best: 'Leeds have the highest average, with 300 points.' }, 'club lines for a neutral');
+  same(clubLines(standings(list, 'x'), 'day', 'Ipswich').you, "Ipswich don't have a place today.", 'club lines without a score');
+  same(clubLines(standings([list[0], list[2]], 'a'), 'week'), { you: 'Arsenal are 1st of 2 clubs this week.', best: 'Arsenal and Leeds are level on the highest average, with 300 points a day.' }, 'club lines when level');
+  same(clubLines(standings([list[2]], 'c'), 'month'), { you: 'Leeds are the only club with a place this month so far.', best: 'Their fans average 300 points a day.' }, 'club lines for one club');
+  same([standings([], 'x').me, clubLines(standings([], 'x'))], [null, null], 'nobody');
   const day = (uid, club, games) => ({ uid, club, games });
   const g = [day('a', 'Arsenal', { x: 80 }), day('b', 'Arsenal', { x: 90 }), day('c', 'Leeds', { x: 10 }), day('d', 'Leeds', {})];
   same(gameRank(g, 'a', 'x'), { others: 2, club: 'Arsenal', fans: 2, place: 2, beaten: 50 }, 'game rank');
@@ -90,7 +94,7 @@ export function checkTable() {
   for (let n = 2; n <= 1000; n++) { const z = row(n); if (z.filter(x => x === 'champions').length !== 1 || z[0] !== 'champions' || z[n - 1] !== 'relegation' || z.some((x, i) => i && rank.indexOf(x) < rank.indexOf(z[i - 1])) || (n > 3 && new Set(z).size !== Math.min(n, 6))) throw Error(`table: tags are wrong for ${n} players`); }
   const ever = (uid, club, total, days) => ({ uid, name: uid, club, total, days }), e = standings([ever('a', 'Leeds', 900, 3), ever('b', 'Leeds', 100, 1), ever('c', 'Arsenal', 900, 2), ever('d', 'Neutral', 50, 1)], 'a', true);
   same([e.people.map(x => x.uid), e.clubs.map(c => [c.club, c.average]), e.me.place, e.me.zone], [['c', 'a', 'b', 'd'], [['Arsenal', 450], ['Leeds', 250]], 2, 'contenders'], 'the all-time table');
-  same([verdict(e, 'all'), verdict(e, 'week')], ['Leeds fans have less ball knowledge than everyone else.', 'Leeds fans have less ball knowledge than everyone else this week.'], 'the longer verdicts');
+  same(clubLines(e, 'all'), { you: 'Leeds are 2nd of 2 clubs.', best: 'Arsenal have the highest average, with 450 points a day.' }, 'the all-time club lines');
   // weeks start on Sunday and months on the 1st, over a new year and when the clocks change
   same([since('week', '2026-12-25'), since('week', '2026-12-27'), since('week', '2026-12-26'), since('week', '2027-01-01'), since('week', '2027-03-31'), since('month', '2026-12-25'), since('month', '2027-01-01'), since('day', '2026-12-25')],
     ['2026-12-20', '2026-12-27', '2026-12-20', '2026-12-27', '2027-03-28', '2026-12-01', '2027-01-01', '2026-12-25'], 'where weeks and months start');

@@ -5,7 +5,7 @@ import * as rankings from "./standings.js"; // whole, so an older copy in the br
 import { MAX_TABLES, MAX_PLAYERS, newCode, readCode, friendTable } from './friends.js';
 import config from './config.js';
 
-const { standings, verdict, summary, gameRank, soFar, streaks, addUp, catchUp, since, PERIODS = {}, ZONES, bands } = rankings;
+const { standings, clubLines, summary, gameRank, soFar, streaks, addUp, catchUp, since, PERIODS = {}, ZONES, bands } = rankings;
 
 const sample = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('sample');
 const CLUBS = Object.keys(kit).sort((a, b) => a.localeCompare(b));
@@ -210,19 +210,28 @@ export async function startLeague({ app, day, games, results, localDays, pitch, 
   };
   // Addresses: "table" and "friends=CODE" are for today, and "=week", "=month" or "=all" on the end is for longer.
   const at = (to, period) => to + (period === 'day' ? '' : '=' + period);
-  // The links along the top: everyone, then each friends' table, then a switch between periods, which the links keep to. With more
-  // than three tables only the open one gets a link, so they don't fill a phone's screen. The rest are a tap away under My tables.
+  // The buttons along the top: everyone, someone's list of tables, then each friends' table. With more than three tables, those
+  // would fill a phone's screen, so they go in a list that opens under a "Friends only" button. Below is the switch between
+  // periods, which every link keeps to.
   const tabs = (list, here, period) => {
     const tab = (to, name) => `<a href="#${at(to, period)}"${to === here ? ' aria-current="page"' : ''}>${esc(name)}</a>`;
-    return `<nav class="tabs" aria-label="Tables">${tab('table', 'Everyone')}${list.filter(t => list.length <= 3 || here === 'friends=' + t.code).map(t => tab('friends=' + t.code, t.name)).join('')}${tab('friends', list.length ? 'My tables' : "Friends' tables")}</nav>
+    const all = tab('table', 'Everyone'), mine = tab('friends', list.length ? 'My tables' : "Friends' tables"), each = list.map(t => tab('friends=' + t.code, t.name)).join('');
+    return `<nav class="tabs${list.length > 3 ? ' fit' : ''}" aria-label="Tables">${list.length <= 3 ? all + mine + each
+      : `${all}<button id="pick" aria-expanded="false" aria-controls="picks"${here.startsWith('friends=') ? ' aria-current="true"' : ''}>Friends only</button>${mine}<div id="picks" class="picks" hidden>${each}</div>`}</nav>
       ${here === 'friends' && !list.length ? '' : `<nav class="switch" aria-label="Period">${Object.entries({ day: 'Today', week: 'Week', month: 'Month', all: 'All-time' }).map(([p, name]) => `<a href="#${at(here, p)}"${p === period ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>`}`;
   };
+  // Listens on the whole page, so it keeps working however often a table is drawn again.
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('#pick'); if (!b) return;
+    const shut = b.getAttribute('aria-expanded') === 'true';
+    b.setAttribute('aria-expanded', !shut); $('#picks').hidden = shut;
+  });
   const when = period => PERIODS[period] && ' ' + PERIODS[period]; // " this week", or nothing for all time
   // The clubs on a table, ranked by their fans on that table. Your club is always there, even before any of its fans have a score.
   const clubTable = (s, period) => {
     if (!s.clubs.length) return '';
-    const long = period !== 'day', own = s.me?.club ?? profile.club, line = verdict(s, period), many = s.clubs.length;
-    return `<section class="stack"><h2>Which fans have ball knowledge?</h2>${s.mine ? `<p>${esc(own)} are ${ordinal(s.mine.place)} of ${many} club${many === 1 ? '' : 's'}${when(period)}. ${esc(line)}</p>` : ''}
+    const long = period !== 'day', own = s.me?.club ?? profile.club, line = clubLines(s, period, own);
+    return `<section class="stack"><h2>Which fans have ball knowledge?</h2><p>${esc(line.you)} <b class="best">${esc(line.best)}</b></p>
       <div class="rows">${s.clubs.map(c => row(c.place, c.club, c.club, `${num(c.fans)} fan${c.fans > 1 ? 's' : ''}`, `${Math.round(c.average)}<small>${long ? 'a day' : 'average'}</small>`, c.club === own)).join('')}${own === 'Neutral' || s.mine || s.clubs.some(c => c.club === own) ? '' : row('–', own, own, long ? `No points${when(period) || ' yet'}` : 'No fans have finished today', '', true)}</div></section>`;
   };
   // Shows a loading line, then runs job(). draw() does nothing if the player has moved to another screen meanwhile.

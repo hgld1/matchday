@@ -3,7 +3,9 @@ import { season } from '../facts.js';
 import { chain } from '../pixels.js';
 import { search } from '../search.js';
 
-const MAX = 6, STRIKES = 3, PAR = 3; // links allowed, wrong guesses allowed, links in the shortest route
+// Links allowed, wrong guesses allowed, links in the shortest route. Saved games and points count links, but people are only ever shown
+// the number of players they named, which is one fewer.
+const MAX = 6, STRIKES = 3, PAR = 3;
 const NOW = 9999;
 
 /* Two players were teammates if both were at a club in the same Premier League season. A season is known by the year it began.
@@ -80,28 +82,28 @@ export default {
   },
 
   start: () => ({ path: [], wrong: 0 }),
-  result: g => g.won ? `Linked in ${g.links}` : 'Not linked',
-  share: g => g.won ? `${g.links - 1} players ✅` : 'not linked ❌', // the players they named: one fewer than the links
+  result: g => g.won ? `Linked with ${g.links - 1} players` : 'Not linked',
+  share: g => g.won ? `${g.links - 1} players ✅` : 'not linked ❌',
   points,
 
   play({ puzzle: z, state: g, players, ui }) {
     const path = [z.a, ...g.path.map(n => players.find(p => p.n === n)).filter(Boolean)], end = path.at(-1);
-    const stats = [['Links', `${g.won ? g.links : path.length - 1}/${MAX}`], ['Misses', `${g.wrong}/${STRIKES}`]];
+    const stats = [['Players', `${path.length - 1}/${MAX - 1}`], ['Misses', `${g.wrong}/${STRIKES}`]];
     const link = (p, q) => { const s = shared(p, q); return `<li class="link">${ui.shirt(s.club)}<span><b>${esc(s.club)}</b> ${when(s)}</span></li>`; };
     const node = (p, cls = '', sub = '') => `<li class="node ${cls}"><h3>${esc(p.n)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}</li>`;
     const route = l => `<ol class="route">${l.map((p, i) => (i ? link(l[i - 1], p) : '') + node(p, !i ? 'from' : p === z.b ? 'to' : '')).join('')}</ol>`;
     if (g.end) {
       const full = g.won ? [...path, z.b] : path, best = g.won && g.links <= PAR;
-      ui.screen(stats, `<h2 class="result">${g.won ? (best ? 'Shortest route' : `Linked in ${g.links}`) : 'Not linked'}</h2>
-        <p>${g.won ? `${esc(z.a.n)} to ${esc(z.b.n)}${best ? `. Nobody can do it in fewer than ${PAR}.` : `. The shortest route takes ${PAR}.`}` : `${esc(z.a.n)} and ${esc(z.b.n)} can be linked in ${PAR}.`} ${points(g)} points.</p>
+      ui.screen(stats, `<h2 class="result">${g.won ? (best ? 'Shortest route' : `Linked with ${g.links - 1} players`) : 'Not linked'}</h2>
+        <p>${g.won ? `${esc(z.a.n)} to ${esc(z.b.n)}${best ? ` with ${PAR - 1} players. Nobody can do it with fewer.` : `. The shortest route takes ${PAR - 1} players.`}` : `${esc(z.a.n)} and ${esc(z.b.n)} can be linked with ${PAR - 1} players.`} ${points(g)} points.</p>
         ${full.length > 1 ? `<h3>Your route</h3>${route(full)}` : ''}
         ${best ? '' : `<h3>A shortest route</h3>${route(z.best)}`}${ui.ending()}`);
       return;
     }
-    const left = MAX - path.length; // links still available after the next one
-    ui.screen(stats, `<p class="rule">Get from ${esc(z.a.n)} to ${esc(z.b.n)}. Each player you name must have been at the same club as the one before, in the same Premier League season. The shortest route is ${PAR} links.</p>${PL_ONLY}
+    const left = MAX - path.length; // players they can still name
+    ui.screen(stats, `<p class="rule">Get from ${esc(z.a.n)} to ${esc(z.b.n)}. Each player you name must have been at the same club as the one before, in the same Premier League season. The shortest route takes ${PAR - 1} players in between.</p>${PL_ONLY}
       <ol class="route">${path.map((p, i) => (i ? link(path[i - 1], p) : '') + node(p, (i ? '' : 'from') + (i === path.length - 1 ? ' here' : ''), i === path.length - 1 ? spells(p) : '')).join('')}
-        <li class="gap">${left ? `Up to ${left} more player${left > 1 ? 's' : ''} in between` : 'No links left. Undo a step to try another way.'}</li>${node(z.b, 'to', spells(z.b))}</ol>
+        <li class="gap">${left ? `Up to ${left} more player${left > 1 ? 's' : ''} in between` : 'No players left. Undo one to try another way.'}</li>${node(z.b, 'to', spells(z.b))}</ol>
       ${left ? `<div class="find"><label for="guess">Who played with ${esc(end.n)}?</label><input id="guess" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="opts" placeholder="Start typing a name"><ul id="opts" role="listbox" hidden></ul></div>` : ''}
       <p id="say" aria-live="assertive" class="wrong">${esc(g.say || '')}</p>
       <div class="acts">${left ? '<button id="ok" disabled>Add player</button>' : ''}${path.length > 1 ? '<button class="alt" id="undo">Undo last player</button>' : ''}<button class="alt" id="quit">Give up</button></div>`);

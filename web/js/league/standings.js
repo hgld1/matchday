@@ -89,17 +89,17 @@ export function standings(scores, uid, long = false) {
   for (const p of people) (by[p.club] ??= []).push(p);
   const ranked = Object.entries(by).filter(([club]) => club !== 'Neutral').map(([club, l]) => ({ club, fans: l.length, average: average(l) })).sort((a, b) => b.average - a.average);
   const clubs = ranked.map(c => ({ ...c, place: 1 + ranked.filter(o => o.average > c.average).length }));
-  const mine = me && clubs.find(c => c.club === me.club) || null, others = me ? people.filter(p => p.club !== me.club) : [];
-  return { people, me, clubs, mine, others: others.length ? average(others) : null, beaten: me ? people.length - me.place : 0 };
+  const mine = me && clubs.find(c => c.club === me.club) || null;
+  return { people, me, clubs, mine, beaten: me ? people.length - me.place : 0 };
 }
 
-// The line at the top of the club table. period is one of PERIODS.
-export function verdict({ me, mine, others }, period = 'day') {
-  if (!mine) return null;
-  const when = PERIODS[period] && ' ' + PERIODS[period];
-  if (others == null) return `Only ${me.club} fans have ${period === 'day' ? 'finished' : 'played'}${when} so far.`;
-  const gap = Math.round(mine.average) - Math.round(others), who = mine.fans === 1 ? `You're the only ${me.club} fan so far, and you have` : `${me.club} fans have`;
-  return gap === 0 ? `${who} exactly as much ball knowledge as everyone else${when}.` : `${who} ${gap > 0 ? 'more' : 'less'} ball knowledge than everyone else${when}.`;
+// The lines at the top of the club table: where your club is, and which club has the best average. period is one of PERIODS.
+export function clubLines({ me, mine, clubs }, period = 'day', club = me?.club) {
+  if (!clubs.length) return null;
+  const when = PERIODS[period] && ' ' + PERIODS[period], n = clubs.length, top = clubs.filter(c => c.place === 1).map(c => c.club), points = `${Math.round(clubs[0].average)} points${period === 'day' ? '' : ' a day'}`;
+  const you = !club || club === 'Neutral' ? '' : !mine ? `${club} don't have a place${when || ' yet'}.` : n === 1 ? `${club} are the only club with a place${when} so far.` : `${club} are ${ordinal(mine.place)} of ${n} clubs${when}.`;
+  const names = top.length > 1 ? top.slice(0, -1).join(', ') + ' and ' + top.at(-1) : top[0];
+  return { you, best: n === 1 && mine ? `Their fans average ${points}.` : `${names} ${top.length > 1 ? 'are level on' : 'have'} the highest average, with ${points}.` };
 }
 
 // One person's place in a few words, for the home page: where they are, and who to catch or stay ahead of.
