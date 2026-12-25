@@ -7,6 +7,7 @@ import { newCode, readCode, friendTable } from '../web/js/league/friends.js';
 import { patient } from '../web/js/league/patient.js';
 import { prepareTrivia } from '../web/js/trivia.js';
 import { signings, gradeOf } from '../web/js/calibre.js';
+import { pastDay } from '../web/js/practice.js';
 import { pickTeam, SLOTS, grade, rating } from '../web/js/team.js';
 
 export async function check(load, days = 365) {
@@ -46,7 +47,8 @@ export async function check(load, days = 365) {
         try { g.check(z, players, trivia); } catch (e) { throw Error(`${g.name}, ${day}: ${e.message}`); }
         if (i === 0) need(JSON.stringify(z) === JSON.stringify(g.make(day, players, trivia)), `${g.name} gives different puzzles on the same day`);
       }
-      log.push(`${g.name}: ${days} days of puzzles fine`);
+      for (let i = 0; i < 9000; i += 90) { const d = pastDay(i); need(/^20[0-2]\d-/.test(d) && d < '2026', `${d} is not a day for practice`); try { g.check(g.make(d, players, trivia), players, trivia); } catch (e) { throw Error(`${g.name}, practice, ${d}: ${e.message}`); } }
+      log.push(`${g.name}: ${days} days of puzzles and 100 practice rounds fine`);
     }
   }
   log.push(checkTable(), await checkPatience());

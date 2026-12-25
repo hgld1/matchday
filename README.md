@@ -23,6 +23,7 @@ Edit, then commit and push in GitHub Desktop. If the tests fail, the live site s
 | A game's rules or difficulty | its file in `web/js/games/` (raise `version` if old results no longer make sense) |
 | Which games appear, and their order | `web/js/games/index.js` |
 | Name, home page, sharing | `web/js/app.js` |
+| Practice rounds of finished games | `web/js/practice.js` |
 | Colours and layout | `web/css/style.css` |
 | Trivia questions, and how fan numbers are estimated | `web/js/trivia.js` |
 | The fact shown beside each trivia answer | `web/js/facts.js` |

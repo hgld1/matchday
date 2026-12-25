@@ -12,11 +12,13 @@ import { streaks } from "./league/standings.js";
 import { screen, track } from './analytics.js';
 import { touch } from './search.js';
 import { privacy } from './privacy.js';
+import { fresh } from './practice.js';
 
 const app = document.getElementById('app'), $ = q => app.querySelector(q), $$ = q => [...app.querySelectorAll(q)];
 const now = new Date(), day = dayKey(now);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches; // people who ask their device for less motion get none
 let players = [], pools, trivia, puzzles = {}, visit = 0, league = null;
+let practice = null; // the practice round being played, if any: {game, state, puzzle}. Kept here only, never in the saved results.
 
 /* ---------- saved results: {day: {"banker:2": state}} in this browser ---------- */
 const KEY = 'topbins:v1'; // the game's first name; changing this would wipe everyone's streaks
@@ -49,9 +51,11 @@ function confetti() {
   document.body.append(box); setTimeout(() => box.remove(), 3200);
 }
 
-const uiFor = game => ({
+// trial is the practice round, or nothing for the go that counts.
+const uiFor = (game, trial) => ({
   $, $$, shirt, calm, confetti,
   save() {
+    if (trial) return;
     const s = stateOf(game);
     if (s?.end && s.nth == null) { s.nth = games.filter(g => g !== game && stateOf(g)?.end).length; track('finish_' + game.id.replaceAll('-', '_')); }
     save();
@@ -60,14 +64,19 @@ const uiFor = game => ({
   row: (club, name, sub, right) => `<div class="row">${shirt(club)}<div><h3>${esc(name)}</h3><p>${esc(sub)}</p></div>${right}</div>`,
   screen(stats, html) {
     document.body.classList.remove('typing');
-    app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>${game.name}</h1>${stats.map(([l, v]) => `<div><b>${v}</b>${l}</div>`).join('')}</header><main class="panel">${html}</main></div>`;
+    app.innerHTML = `<div class="wrap"><header class="bug"><a href="#home">Home</a><h1>${game.name}</h1>${stats.map(([l, v]) => `<div><b>${v}</b>${l}</div>`).join('')}</header>${trial ? '<p class="practice"><b>Practice.</b> This won\'t count.</p>' : ''}<main class="panel">${html}</main></div>`;
   },
   ending() {
-    const i = games.indexOf(game), next = [...games.slice(i + 1), ...games.slice(0, i)].find(g => !stateOf(g)?.end);
+    const i = games.indexOf(game), next = [...games.slice(i + 1), ...games.slice(0, i)].find(g => !stateOf(g)?.end), nextButton = next ? `<button data-go="${next.id}">Play ${next.name}</button>` : '';
+    if (trial) {
+      const [now, first] = [trial.state, stateOf(game)].map(s => Math.round(game.points(s)));
+      return `<p class="practiced">That was worth ${now} out of 100. ${now > first ? `It beats the ${first} from your first go today, but` : now === first ? 'Your first go today scored the same, and' : `Your first go today scored ${first}, and`} only the first go counts.</p>
+        <div class="acts"><button data-go="${game.id}=again">Practise again</button>${nextButton.replace('<button', '<button class="alt"')}<button class="alt" data-go="${game.id}">See the result that counts</button></div>`;
+    }
     const mine = results(), slot = mine.findIndex(([g]) => g === game), signed = pickTeam(day, pools, mine.map(r => r[1]))[slot];
-    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${next ? `<button data-go="${next.id}">Play ${next.name}</button>` : ""}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button></div>${league?.save() || ""}`;
+    return `${signed ? `<div class="signed">${shirt(main(signed.p))}<p>New signing: ${SLOTS[slot][1].toLowerCase()}</p><h3>${esc(signed.p.n)}</h3><span class="tag ${grade(signed.rating).css}">${grade(signed.rating).name}</span><small>${esc(because(signed.p))}</small><b class="${grade(signed.rating).css}">${signed.rating}</b></div>` : ""}<div class="acts">${nextButton}${league?.ending() || ""}<button class="alt" data-copy>Copy result</button><button class="alt" data-go="${game.id}=again">Play again for practice</button></div><p class="soft">Practice rounds have new questions and don't change your score.</p>${league?.save() || ""}`;
   },
-  redraw: () => play(game),
+  redraw: () => play(game, trial),
   // An answer the records can't settle costs nothing. The box is cleared for another try.
   unsure(what) { $('#say').textContent = `Our records can't settle whether ${what}, so that one is on us. Try another.`; const i = $('#guess'); i.value = ''; i.oninput(); this.type(); },
   // Puts the cursor in the answer box. Not on a phone, where the keyboard would cover the question before it's been read:
@@ -82,9 +91,10 @@ const uiFor = game => ({
     setTimeout(() => { el.textContent = to.toLocaleString("en-GB"); }, calm ? 0 : ms);
   },
 });
-function play(game) {
-  const state = today[slot(game)] ??= game.start();
-  game.play({ puzzle: puzzles[game.id] ??= game.make(day, players, trivia), state, players, trivia, day, ui: uiFor(game) });
+function play(game, trial) {
+  const state = trial ? trial.state : today[slot(game)] ??= game.start();
+  const puzzle = trial ? trial.puzzle : puzzles[game.id] ??= game.make(day, players, trivia);
+  game.play({ puzzle, state, players, trivia, day, ui: uiFor(game, trial) });
 }
 
 app.addEventListener('click', async e => {
@@ -121,7 +131,9 @@ function home() {
   const done = results(), team = pitch(done);
   const card = g => {
     const st = stateOf(g);
-    return `<a class="game${st?.end ? " played" : ""}" href="#${g.id}"><span class="art">${g.art}</span><span class="txt"><h2>${g.name}</h2><p>${st?.end ? g.result(st) : g.blurb}</p>${st?.end ? `<p class="rank" data-rank="${g.id}"></p>` : ""}</span><b>${st?.end ? "Result" : st ? "Resume" : "Play"}</b></a>`;
+    // Finished: the whole card still opens the result, apart from the Practice button.
+    if (st?.end) return `<div class="game played"><span class="art">${g.art}</span><span class="txt"><h2><a class="cover" href="#${g.id}">${g.name}</a></h2><p>${g.result(st)}</p><p class="rank" data-rank="${g.id}"></p></span><div class="choose"><b>Result</b><button data-go="${g.id}=again" aria-label="Practise ${g.name}">Practice</button></div></div>`;
+    return `<a class="game" href="#${g.id}"><span class="art">${g.art}</span><span class="txt"><h2>${g.name}</h2><p>${g.blurb}</p></span><b>${st ? "Resume" : "Play"}</b></a>`;
   };
   app.innerHTML = `<header class="hero">${stadium()}<div class="squad">${["Newcastle", "Chelsea", "Arsenal", "Man City", "Aston Villa"].map(shirt).join("")}</div><div class="title"><h1><span>PL Matchday</span> <strong>Ball <br>Knowledge</strong></h1><p>${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p><p class="fan">Unofficial fan game</p></div></header>
     <div class="wrap"><main class="games">${done.length ? todayCard() + games.map(card).join("") : games.map(card).join("") + todayCard()}</main>
@@ -157,7 +169,11 @@ function connecting(title) {
 const show = () => {
   visit++; document.querySelector(".confetti")?.remove(); document.body.classList.remove('typing');
   const [at, code, view] = location.hash.slice(1).split('='), g = games.find(x => x.id === at); // "#join=ABCD2345" opens the join screen with that code
-  g ? play(g) : at === 'privacy' ? privacyPage() : !league && TITLES[at] && accounts.early?.() ? connecting(TITLES[at]) : (league?.screens[at] || home)(code, view);
+  // "#banker=again" is a practice round, once the go that counts is finished. Redrawing the screen carries on with the same round.
+  const again = g && code === 'again' && stateOf(g)?.end;
+  if (g && code && !again) history.replaceState(null, '', '#' + g.id);
+  practice = !again ? null : practice?.game === g ? practice : { game: g, state: g.start(), puzzle: fresh(g, players, trivia) };
+  g ? play(g, practice) : at === 'privacy' ? privacyPage() : !league && TITLES[at] && accounts.early?.() ? connecting(TITLES[at]) : (league?.screens[at] || home)(code, view);
   const title = g?.name || TITLES[at];
   title ? screen(at, title) : screen('home', 'Home');
   scrollTo(0, 0);
@@ -165,6 +181,7 @@ const show = () => {
 // Changing screen: coloured bars sweep across and the new screen appears behind them.
 let waiting = 0;
 const route = () => {
+  practice = null; // going anywhere, or pressing Practise again, ends the round
   if (calm) return show();
   visit++; clearTimeout(waiting); document.querySelector(".wipe")?.remove();
   const w = document.createElement("div"); w.className = "wipe"; w.setAttribute("aria-hidden", "true"); w.innerHTML = "<i></i>".repeat(10);

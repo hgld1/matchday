@@ -1,4 +1,4 @@
-import { rng, take, esc, main, clubs } from '../lib.js';
+import { rng, take, esc, main, clubs, surname } from '../lib.js';
 import { arrows, redCard, upArrow } from '../pixels.js';
 
 const CALLS = 30, WIDE = .6, TIGHT = .04; // the gap aimed for shrinks from WIDE to TIGHT over the run, with some wobble
@@ -52,10 +52,11 @@ export default {
       return;
     }
     const side = (x, v) => `<div class="side">${ui.shirt(x.c)}<h3>${esc(x.p.n)}</h3><p>${z.one ? 'for ' + esc(x.c) : esc(clubs(x.p))}</p><div class="v${v === '?' ? ' q' : ''}">${v}</div></div>`;
-    const a = z.run[n], b = z.run[n + 1];
+    const a = z.run[n], b = z.run[n + 1], who = esc(surname(b.p));
     ui.screen(stats, `<div><h2>${z.title}</h2><p aria-live="polite" class="soft" style="margin-top:6px">${n ? `<b class="good">Right.</b> ${esc(a.p.n)} has ${a.v}. Call ${n + 1} of ${CALLS}.` : 'One wrong call ends your run. The numbers get closer as you go.'}</p></div>${pips}
       <div class="duel${n ? " slide" : ""}">${side(a, a.v)}${side(b, '?')}</div>
-      <div class="two" role="group" aria-label="Does ${esc(b.p.n)} have more or fewer?"><button data-h="1">Higher</button><button data-h="0">Lower</button></div>`);
+      <p class="asks" id="asks">Is <b>${esc(b.p.n)}</b> higher or lower than ${a.v}?</p>
+      <div class="two" role="group" aria-labelledby="asks"><button data-h="0">Lower<small>${who} has fewer</small></button><button data-h="1">Higher<small>${who} has more</small></button></div>`);
     ui.$$('[data-h]').forEach(x => x.onclick = () => {
       const h = x.dataset.h, ok = (b.v > a.v) === (h === '1'), box = ui.$('.v.q');
       if (box.dataset.done) return;
