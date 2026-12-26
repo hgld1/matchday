@@ -54,6 +54,34 @@ const mates = (players, p) => {
 };
 // True only if no route shorter than PAR is even possible, so "it takes three" is never wrong.
 const apart = (players, a, b) => { const x = mates(players, a).all, y = mates(players, b).all; if (x.has(b)) return false; for (const p of x) if (y.has(p)) return false; return true; };
+// The puzzle for these two, or nothing if they don't make a good one.
+const pair = (players, a, b) => {
+  if (a === b || mates(players, a).sure.size < 15 || mates(players, b).sure.size < 15 || !apart(players, a, b)) return null;
+  // every shortest route that only uses well-known players; there must be a choice of them
+  const top = new Set(players.slice(0, 350)), routes = [], ends = [...mates(players, b).sure].filter(p => top.has(p));
+  for (const x of mates(players, a).sure) if (top.has(x)) for (const y of ends) if (shared(x, y)) routes.push([a, x, y, b]);
+  if (routes.length < 8) return null;
+  const rank = p => players.indexOf(p);
+  return { a, b, best: routes.sort((p, q) => rank(p[1]) + rank(p[2]) - rank(q[1]) - rank(q[2]))[0], routes: routes.length };
+};
+/* Left to chance, someone comes back within a fortnight on most days. So since RESTED, the well-known players are split into two
+   halves that take turns, TURN days each, and nobody is used twice in one turn: at least TURN days pass before anyone is back.
+   Nothing is stored: the earlier days of the turn are worked out again. Players are put in order by name and date, not by their
+   place in the list, so new data hardly changes the days already played. */
+const RESTED = '2026-12-29', TURN = 28, STARS = 220;
+const SPLIT = 'six11143 '; // with this one, everyone used in the launch week starts in the half that waits
+const dayNo = day => Math.round(Date.parse(day) / 864e5);
+const rested = (day, players) => {
+  const turn = Math.floor((day - dayNo(RESTED)) / TURN), used = new Set();
+  const half = players.slice(0, STARS).filter(p => (rng(SPLIT + p.n)() < .5) === (turn % 2 === 0));
+  for (let d = dayNo(RESTED) + turn * TURN; ; d++) {
+    const line = half.filter(p => !used.has(p.n)).map(p => [rng(`${d} six2 ${p.n}`)(), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    let z = null;
+    for (let j = 1; !z && j < line.length; j++) for (let i = 0; !z && i < j; i++) z = pair(players, line[i], line[j]);
+    if (d === day) return z;
+    used.add(z.a.n).add(z.b.n);
+  }
+};
 const points = g => g.won ? Math.max(10, Math.min(100, 100 - 15 * (g.links - PAR) - 10 * g.wrong)) : 0;
 
 export default {
@@ -62,18 +90,9 @@ export default {
   art: chain,
 
   make(day, players) {
-    const r = rng(day + 'six1'), stars = players.slice(0, 220), top = new Set(players.slice(0, 350));
-    for (;;) {
-      const a = take(r, stars), b = take(r, stars);
-      if (a === b || mates(players, a).sure.size < 15 || mates(players, b).sure.size < 15 || !apart(players, a, b)) continue;
-      // every shortest route that only uses well-known players; there must be a choice of them
-      const routes = [];
-      const ends = [...mates(players, b).sure].filter(p => top.has(p));
-      for (const x of mates(players, a).sure) if (top.has(x)) for (const y of ends) if (shared(x, y)) routes.push([a, x, y, b]);
-      if (routes.length < 8) continue;
-      const rank = p => players.indexOf(p);
-      return { a, b, best: routes.sort((p, q) => rank(p[1]) + rank(p[2]) - rank(q[1]) - rank(q[2]))[0], routes: routes.length };
-    }
+    if (day >= RESTED) return rested(dayNo(day), players);
+    const r = rng(day + 'six1'), stars = players.slice(0, STARS);
+    for (;;) { const z = pair(players, take(r, stars), take(r, stars)); if (z) return z; }
   },
   check(z, players) {
     if (z.best.length !== PAR + 1 || z.best[0] !== z.a || z.best.at(-1) !== z.b) throw Error('the example route is wrong');
