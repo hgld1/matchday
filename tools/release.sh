@@ -12,6 +12,8 @@ for t in "Alan Shearer:260:441" "Thierry Henry:175:258" "Frank Lampard:177:609" 
 # matters of record that were once wrong, and the clubs-per-player record
 jq -e 'def at(n;c;y): any(.[]|select(.n==n).s[]; .[0]==c and any(.[6][]; (if type=="array" then .[0] else . end)==y));
   at("James Beattie";"Blackpool";2010) and at("Hermann Hreiðarsson";"Wimbledon";1999) and at("Hermann Hreiðarsson";"Portsmouth";2007) and at("Didier Drogba";"Chelsea";2014) and at("Benik Afobe";"Bournemouth";2015)
+ 
+  and (.[]|select(.n=="Serge Gnabry").p|index("FW")!=null and index("MF")!=null) and (.[]|select(.n=="Vurnon Anita")|.c=="Curaçao" and .o==["Netherlands"]) and all(.[]; (.c//"")|test("school|semi-pro|junior|futures|A2";"i")|not)
   and (.[]|select(.n=="Marcus Bent").s|map(.[0])|unique|length)==8 and all(.[]; .r>=0 and (.w|length)>0) and ([.[]|select(.r==5)]|length)>=60' $new >/dev/null || fail "the club records or grades look wrong"
 m=$(jq '[.[]|select(any(.s[];(.[6][0]|type)=="array"))]|length' $new); (( m >= n*70/100 )) || fail "only $m players have season records"
 # trivia: the lists must be complete enough, and everyone needs a page view count

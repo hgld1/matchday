@@ -1,6 +1,7 @@
 import { rng, take, sum, esc, appsFor, maybeAt } from '../lib.js';
 import { hat, shots } from '../pixels.js';
 import { search } from '../search.js';
+import { isFrom } from '../nations.js';
 
 const posName = { GK: 'Goalkeeper', DF: 'Defender', MF: 'Midfielder', FW: 'Forward' };
 // One line per clue set: pick from players ranked [from, to] by fame, with at most [n] people matching all three clues.
@@ -8,7 +9,7 @@ const LEVEL = [[0, 250, 8], [0, 250, 8], [0, 450, 6], [150, 600, 5], [300, 850, 
 // The easy sets need a long server, or a regular in recent seasons.
 const gentle = s => s[3] >= 150 || ((s[2] == null || s[2] >= 2023) && s[3] >= 80);
 const CALL = ['No goals', 'One goal', 'Brace', 'Hat-trick!'], COLOUR = ['skied', 'tapin', 'topbins', 'worldie'];
-const marks = (p, q) => [p.c === q.nat, p.p.includes(q.pos), appsFor(p, q.club) > 0].map(Number);
+const marks = (p, q) => [isFrom(p, q.nat), p.p.includes(q.pos), appsFor(p, q.club) > 0].map(Number);
 const fits = (p, q) => marks(p, q).every(Boolean);
 
 export default {
@@ -57,7 +58,7 @@ export default {
       return;
     }
     const a = g.got[i], cell = (l, v, k) => `<div><dt>${l}</dt><dd>${esc(v)}</dd>${a ? `<em class="${a.m[k] ? 'y' : 'n'}" aria-label="${a.m[k] ? 'Right, one point' : 'No point'}">${a.m[k] ? '+1' : '0'}</em>` : ''}</div>`;
-    ui.screen(stats, `<p class="rule">Clue set ${i + 1} of 5. You get one answer. Score a point for each clue your player matches, so a near miss still counts.</p>
+    ui.screen(stats, `<p class="rule">Clue set ${i + 1} of 5. You get one answer. Score a point for each clue your player matches, so a near miss still counts. Nationality means any country they've played a full international for.</p>
       <div class="clue ${a ? "marked" : "fresh"}">${ui.shirt(q.club)}<dl>${cell('Nationality', q.nat, 0)}${cell('Position', posName[q.pos], 1)}${cell('Played for', q.club, 2)}</dl></div>
       ${a ? `<div class="tower shots" aria-live="polite">${a.n ? shots(a.m) : ''}${sum(a.m) === 3 ? `<div class="hats">${hat}</div>` : ''}<p class="call ${COLOUR[sum(a.m)]}">${a.n ? CALL[sum(a.m)] : 'Passed'}</p>${a.n ? `<h2>${esc(a.n)}: ${sum(a.m)} point${sum(a.m) === 1 ? '' : 's'}</h2>` : ''}</div>
         <p class="soft">${sum(a.m) === 3 && q.all.length === 1 ? 'The only player who matches all three.' : 'These players match all three:'}</p>

@@ -2,6 +2,7 @@
 import { take, sum, fold, apps, appsFor, main, sureOf, maybeAt } from './lib.js';
 import { kit } from './shirts.js';
 import * as say from './facts.js';
+import { isFrom } from './nations.js';
 
 const FULL = { 'Man United': 'Manchester United', 'Man City': 'Manchester City', "Nott'm Forest": 'Nottingham Forest', Wolves: 'Wolverhampton Wanderers', QPR: 'Queens Park Rangers', 'Sheff United': 'Sheffield United', 'Sheff Wed': 'Sheffield Wednesday', Tottenham: 'Spurs', 'West Brom': 'West Bromwich Albion' };
 
@@ -60,7 +61,7 @@ const forClub = (t, ps, c, min, col, what) => {
 export const ROUNDS = [
   { // records
     open: [
-      (r, t, ps) => { const nat = take(r, nats(ps, 25)), min = take(r, [20, 30, 50]); return player(t, `Name a player from ${from(nat)} with ${min} or more ${PL} goals.`, ps.filter(p => p.c === nat && goals(p) >= min), say.goalsBy, p => Math.sqrt(goals(p)), p => goals(p, true) >= min); },
+      (r, t, ps) => { const nat = take(r, nats(ps, 25)), min = take(r, [20, 30, 50]); return player(t, `Name a player from ${from(nat)} with ${min} or more ${PL} goals.`, ps.filter(p => isFrom(p, nat) && goals(p) >= min), say.goalsBy, p => Math.sqrt(goals(p)), p => goals(p, true) >= min); },
       (r, t, ps) => forClub(t, ps, take(r, t.clubs).n, take(r, [15, 20, 30, 40]), 4, 'goals'),
       (r, t, ps) => forClub(t, ps, take(r, t.clubs).n, take(r, [100, 150, 200]), 3, 'appearances'),
     ],
@@ -75,7 +76,7 @@ export const ROUNDS = [
   },
   { // squads
     open: [
-      (r, t, ps) => { const nat = take(r, nats(ps, 20)), c = take(r, t.clubs).n; return player(t, `Name a player from ${from(nat)} who played for ${c} in the ${PL}.`, ps.filter(p => p.c === nat && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.c === nat && maybeAt(p, c))); },
+      (r, t, ps) => { const nat = take(r, nats(ps, 20)), c = take(r, t.clubs).n; return player(t, `Name a player from ${from(nat)} who played for ${c} in the ${PL}.`, ps.filter(p => isFrom(p, nat) && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => isFrom(p, nat) && maybeAt(p, c))); },
       (r, t, ps) => { const c = take(r, t.clubs).n; return player(t, `Name a goalkeeper who played for ${c} in the ${PL}.`, ps.filter(p => p.p[0] === 'GK' && appsFor(p, c)), p => say.atClub(p, c), p => closeness(appsFor(p, c)), p => proven(p, c), ps.filter(p => p.p[0] === 'GK' && maybeAt(p, c))); },
     ],
   },

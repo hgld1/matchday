@@ -26,7 +26,7 @@ export const dayKey = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(
 export const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/đ|ð/g, 'd').replace(/ı/g, 'i').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/['’.-]/g, ' ');
 
-/* Players. Each is {n name, c country, p positions, k fame, A career PL apps, G career PL goals (missing if unsure), s spells,
+/* Players. Each is {n name, c country, o other countries they've played full internationals for, p positions, k fame, A career PL apps, G career PL goals (missing if unsure), s spells,
    m clubs they may have played for in the Premier League, r grade 0 to 5 and w the reason for it (see tools/rate.pl)}.
    Each spell is [club, from, to (null = now), apps, goals, 1 if those are exactly the Premier League games, seasons].
    Seasons are [start year, apps, goals] when the season-by-season record is known, or just start years when it isn't. */

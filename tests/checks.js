@@ -8,6 +8,7 @@ import { patient } from '../web/js/league/patient.js';
 import { prepareTrivia } from '../web/js/trivia.js';
 import { signings, gradeOf } from '../web/js/calibre.js';
 import { pastDay } from '../web/js/practice.js';
+import { isFrom } from '../web/js/nations.js';
 import { pickTeam, SLOTS, grade, rating } from '../web/js/team.js';
 
 export async function check(load, days = 365) {
@@ -34,6 +35,12 @@ export async function check(load, days = 365) {
       // thin evidence must never be stated as fact: Coid was at Blackpool but not known to have played that season, Krul's time at Luton is unsettled
       need(!raw.some(p => p.n === 'Danny Coid') && !who('Tim Krul').s.some(s => s[0] === 'Luton'), 'a club is claimed without proof');
       need(raw.every(p => p.s.length && p.s.every(s => typeof s[1] === 'number' && s[6].every(x => typeof (x[0] ?? x) === 'number'))), 'a year is missing or is not a number');
+    }
+    if (rel.from >= '2026-12-28') { // reported by players: a position lost in a list, and a country someone used to play for
+      const gnabry = who('Serge Gnabry'), anita = who('Vurnon Anita');
+      need(gnabry.p.includes('FW') && gnabry.p.includes('MF'), 'Serge Gnabry should be a forward and a midfielder');
+      need(isFrom(anita, 'Netherlands') && isFrom(anita, 'Curaçao') && !isFrom(anita, 'Belgium'), 'Vurnon Anita should count for the Netherlands and Curaçao');
+      const named = new Set(raw.map(p => p.c)); need(raw.every(p => !p.o || p.o.every(c => named.has(c) && c !== p.c)), 'a second country is not a real one');
     }
     for (let i = 0; i < 60; i++) for (const score of [0, 25, 45, 65, 80, 100]) {
       const team = pickTeam('2026-01-' + i, pools, Array(5).fill(score));
