@@ -55,10 +55,12 @@ export async function check(load, days = 365) {
         if (i === 0) need(JSON.stringify(z) === JSON.stringify(g.make(day, players, trivia)), `${g.name} gives different puzzles on the same day`);
       }
       for (let i = 0; i < 9000; i += 90) { const d = pastDay(i); need(/^20[0-2]\d-/.test(d) && d < '2026', `${d} is not a day for extra puzzles`); try { g.check(g.make(d, players, trivia), players, trivia); } catch (e) { throw Error(`${g.name}, extra puzzle, ${d}: ${e.message}`); } }
-      if (g.id === 'six-degrees') { // nobody at either end comes back within four weeks
+      const rest = { 'six-degrees': [28, z => [z.a.n, z.b.n]], 'hat-trick': [14, z => z.map(q => [q.nat, q.pos, q.club].join())] }[g.id];
+      if (rest) { // nobody at either end of Six degrees is back within four weeks, and no Hat-trick clue set within two
         const last = {}, from = Date.UTC(2026, 11, 29);
-        for (let i = 0; i < 365; i++) { const z = g.make(new Date(from + i * 864e5).toISOString().slice(0, 10), players, trivia);
-          for (const { n } of [z.a, z.b]) { need(last[n] == null || i - last[n] > 28, `${n} is back in Six degrees after ${i - last[n]} days`); last[n] = i; } }
+        for (let i = 0; i < 365; i++) for (const n of rest[1](g.make(new Date(from + i * 864e5).toISOString().slice(0, 10), players, trivia))) {
+          need(last[n] == null || i - last[n] > rest[0], `${n} is back in ${g.name} after ${i - last[n]} days`); last[n] = i;
+        }
       }
       log.push(`${g.name}: ${days} days of puzzles and 100 extra ones fine`);
     }

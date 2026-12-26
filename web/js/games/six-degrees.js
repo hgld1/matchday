@@ -1,4 +1,5 @@
 import { rng, take, esc, PL_ONLY } from '../lib.js';
+import { RESTED, inTurn, shuffle } from '../rest.js';
 import { season } from '../facts.js';
 import { chain } from '../pixels.js';
 import { search } from '../search.js';
@@ -64,24 +65,12 @@ const pair = (players, a, b) => {
   const rank = p => players.indexOf(p);
   return { a, b, best: routes.sort((p, q) => rank(p[1]) + rank(p[2]) - rank(q[1]) - rank(q[2]))[0], routes: routes.length };
 };
-/* Left to chance, someone comes back within a fortnight on most days. So since RESTED, the well-known players are split into two
-   halves that take turns, TURN days each, and nobody is used twice in one turn: at least TURN days pass before anyone is back.
-   Nothing is stored: the earlier days of the turn are worked out again. Players are put in order by name and date, not by their
-   place in the list, so new data hardly changes the days already played. */
-const RESTED = '2026-12-29', TURN = 28, STARS = 220;
-const SPLIT = 'six11143 '; // with this one, everyone used in the launch week starts in the half that waits
-const dayNo = day => Math.round(Date.parse(day) / 864e5);
-const rested = (day, players) => {
-  const turn = Math.floor((day - dayNo(RESTED)) / TURN), used = new Set();
-  const half = players.slice(0, STARS).filter(p => (rng(SPLIT + p.n)() < .5) === (turn % 2 === 0));
-  for (let d = dayNo(RESTED) + turn * TURN; ; d++) {
-    const line = half.filter(p => !used.has(p.n)).map(p => [rng(`${d} six2 ${p.n}`)(), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    let z = null;
-    for (let j = 1; !z && j < line.length; j++) for (let i = 0; !z && i < j; i++) z = pair(players, line[i], line[j]);
-    if (d === day) return z;
-    used.add(z.a.n).add(z.b.n);
-  }
-};
+// Nobody at either end of a puzzle is used again for TURN days. With this SPLIT, everyone used in the launch week starts in the half that waits.
+const TURN = 28, SPLIT = 'six11143 ', STARS = 220;
+const rested = (day, players) => inTurn(day, TURN, SPLIT, (d, free, use) => {
+  const line = shuffle(players.slice(0, STARS).filter(p => free(p.n)), d + ' six2 ', p => p.n);
+  for (let j = 1; j < line.length; j++) for (let i = 0; i < j; i++) { const z = pair(players, line[i], line[j]); if (z) { use(z.a.n); use(z.b.n); return z; } }
+});
 const points = g => g.won ? Math.max(10, Math.min(100, 100 - 15 * (g.links - PAR) - 10 * g.wrong)) : 0;
 
 export default {
@@ -90,7 +79,7 @@ export default {
   art: chain,
 
   make(day, players) {
-    if (day >= RESTED) return rested(dayNo(day), players);
+    if (day >= RESTED) return rested(day, players);
     const r = rng(day + 'six1'), stars = players.slice(0, STARS);
     for (;;) { const z = pair(players, take(r, stars), take(r, stars)); if (z) return z; }
   },

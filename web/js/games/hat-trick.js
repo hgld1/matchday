@@ -2,6 +2,7 @@ import { rng, take, sum, esc, appsFor, maybeAt } from '../lib.js';
 import { hat, shots } from '../pixels.js';
 import { search } from '../search.js';
 import { isFrom } from '../nations.js';
+import { RESTED, inTurn, shuffle } from '../rest.js';
 
 const posName = { GK: 'Goalkeeper', DF: 'Defender', MF: 'Midfielder', FW: 'Forward' };
 // One line per clue set: pick from players ranked [from, to] by fame, with at most [n] people matching all three clues.
@@ -12,12 +13,45 @@ const CALL = ['No goals', 'One goal', 'Brace', 'Hat-trick!'], COLOUR = ['skied',
 const marks = (p, q) => [isFrom(p, q.nat), p.p.includes(q.pos), appsFor(p, q.club) > 0].map(Number);
 const fits = (p, q) => marks(p, q).every(Boolean);
 
+// Everyone who matches a clue set, those with most games first. Kept, and looked up by club, because a turn's earlier days are worked out too.
+const lists = new WeakMap();
+const everyone = (players, q) => {
+  if (!lists.has(players)) {
+    const at = {}; players.forEach(p => new Set(p.s.map(s => s[0])).forEach(c => (at[c] ??= []).push(p)));
+    lists.set(players, { at, done: new Map() });
+  }
+  const { at, done } = lists.get(players), k = clue(q);
+  if (!done.has(k)) done.set(k, at[q.club].filter(x => fits(x, q)).sort((a, b) => appsFor(b, q.club) - appsFor(a, q.club)));
+  return done.get(k);
+};
+const clue = q => [q.nat, q.pos, q.club].join();
+/* No clue set comes back for TURN days. There are only about 100 easy ones, so a longer rest would use them all up. SPLIT and
+   the hat15 below were picked so that no clue set of the launch week comes back too soon either. */
+const TURN = 14, SPLIT = 'hat67314 ';
+const rested = (day, players) => inTurn(day, TURN, SPLIT, (d, free, use) => {
+  const out = [];
+  LEVEL.forEach(([lo, hi, max], i) => {
+    const find = open => {
+      for (const p of shuffle(players.slice(lo, hi), `${d} hat15 ${i} `, p => p.n)) if (p.c) for (const s of shuffle(p.s, `${d} ${p.n} `, s => s[0] + s[1])) {
+        const q = { nat: p.c, pos: p.p[0], club: s[0], p };
+        if (!(i < EASY ? gentle(s) : s[3] >= 30) || out.some(o => o.club === q.club || o.nat === q.nat) || !open(clue(q))) continue;
+        q.all = everyone(players, q);
+        if (q.all.length <= max) return q;
+      }
+    };
+    const q = find(free) || find(() => true); // better a repeat than no puzzle
+    use(clue(q)); out.push(q);
+  });
+  return out;
+});
+
 export default {
   id: 'hat-trick', version: 2, name: 'Hat-trick',
   blurb: 'Name one player who matches all three clues.',
   art: hat,
 
   make(day, players) {
+    if (day >= RESTED) return rested(day, players);
     const r = rng(day + 'hat2'), out = [];
     LEVEL.forEach(([lo, hi, max], i) => {
       let q, ok;
